@@ -1,0 +1,32 @@
+# minimal vanilla GNOME
+gdm3
+gnome-shell
+gnome-session
+gnome-control-center
+gnome-settings-daemon
+gnome-tweaks
+nautilus
+ptyxis
+gnome-keyring
+polkitd
+xwayland
+xdg-desktop-portal-gnome
+xdg-desktop-portal-gtk
+xdg-user-dirs-gtk
+gvfs-backends
+gvfs-fuse
+udisks2
+adwaita-icon-theme
+fonts-cantarell
+fonts-dejavu-core
+fonts-noto-core
+fonts-noto-color-emoji
+dconf-cli
+libglib2.0-bin
+# network, audio, applications
+network-manager
+wpasupplicant
+pipewire-audio
+flatpak
+gnome-software
+gnome-software-plugin-flatpak

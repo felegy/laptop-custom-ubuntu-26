@@ -1,0 +1,42 @@
+name: "finalize"
+stages:
+  finalize:
+    - name: "Locale, services, initrd, cleanup"
+      commands:
+        - |
+          #!/bin/bash
+          set -euo pipefail
+
+          # locale and time zone
+          locale-gen en_US.UTF-8 hu_HU.UTF-8
+          ln -sf /usr/share/zoneinfo/Europe/Budapest /etc/localtime
+          echo Europe/Budapest > /etc/timezone
+          dconf update
+
+          chmod 0600 /etc/netplan/01-network-manager.yaml
+          chmod 0755 /usr/local/sbin/* /usr/local/bin/workstation-gpg-setup /usr/local/bin/yk-switch
+          chmod 0700 /etc/skel/.local/share/keyrings
+
+          # no account is baked into the image
+          if id ubuntu >/dev/null 2>&1; then userdel -r ubuntu; fi
+          passwd -l root
+
+          systemctl set-default graphical.target
+          systemctl enable NetworkManager.service systemd-resolved.service systemd-timesyncd.service \
+            pcscd.socket bluetooth.service thermald.service fstrim.timer firstboot-flatpak.timer
+
+          # restore the real update-grub
+          rm -f /usr/sbin/update-grub
+          dpkg-divert --local --rename --remove /usr/sbin/update-grub
+
+          # initrd with the final configuration (never use the build host's uname -r)
+          for dir in /usr/lib/modules/*/; do
+            kver="$(basename "$dir")"
+            dracut --force --no-hostonly --kver "$kver" "/boot/initrd.img-${kver}"
+          done
+
+          apt-get clean
+          rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+          : > /etc/machine-id
+          rm -f /var/lib/dbus/machine-id
+          ln -s /etc/machine-id /var/lib/dbus/machine-id

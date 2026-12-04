@@ -1,0 +1,39 @@
+#!/bin/bash
+# Runs as the last step of the image build.
+set -uo pipefail
+fail=0
+ok()  { echo "  ok    $1"; }
+bad() { echo "  FAIL  $1"; fail=1; }
+check() { local name="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else bad "$name"; fi; }
+
+installed() { [ "$(dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null)" = installed ]; }
+
+if installed snapd; then bad "snapd is installed"; else ok "no snapd"; fi
+
+while read -r pkg; do
+  installed "$pkg" || bad "package missing: $pkg"
+done < <(grep -hvE '^\s*(#|$)' /usr/share/workstation/packages/*.list)
+
+check "nosnap pin"           grep -q 'Pin-Priority: -10' /etc/apt/preferences.d/nosnap.pref
+check "signed shim"          test -n "$(ls /usr/lib/shim/*.signed* 2>/dev/null)"
+check "signed grub"          test -n "$(ls /usr/lib/grub/x86_64-efi-signed/* 2>/dev/null)"
+check "update-grub restored" test ! -L /usr/sbin/update-grub
+check "no ubuntu user"       sh -c '! id ubuntu'
+check "root locked"          sh -c 'passwd -S root | grep -q " L "'
+check "zram config"          test -f /etc/systemd/zram-generator.conf
+check "flatpak timer"        test -L /etc/systemd/system/timers.target.wants/firstboot-flatpak.timer
+
+found=0
+for initrd in /boot/initrd.img-*; do
+  [ -f "$initrd" ] || continue
+  found=1
+  list="$(lsinitrd "$initrd")"
+  for pattern in 'libfido2\.so' 'libcryptsetup-token-systemd-fido2' 'systemd-cryptsetup' 'btrfs' 'nvme' 'etc/vconsole\.conf'; do
+    if grep -q -- "$pattern" <<<"$list"; then ok "initrd: $pattern"; else bad "initrd lacks: $pattern"; fi
+  done
+  grep -qE 'keymaps/.*/hu\.(k)?map' <<<"$list" || echo "  WARN  initrd has no console keymap 'hu' (check the boot prompt layout)"
+done
+[ "$found" -eq 1 ] || bad "no initrd in /boot"
+
+[ "$fail" -eq 0 ] && echo "rootfs verification passed" || echo "rootfs verification FAILED"
+exit "$fail"

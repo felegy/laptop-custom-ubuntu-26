@@ -1,0 +1,10 @@
+[Unit]
+Description=Retry the first-boot Flatpak installation until it succeeds
+ConditionPathExists=!/var/lib/workstation/flatpak.done
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=2min
+
+[Install]
+WantedBy=timers.target
