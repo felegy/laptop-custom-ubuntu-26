@@ -13,6 +13,11 @@ stages:
           echo Europe/Budapest > /etc/timezone
           dconf update
 
+          # The console-setup keymap cache was generated with the default (us) layout
+          # before the overlay installed /etc/default/keyboard. The TTY and the initrd
+          # (LUKS prompt, via dracut's console-setup module) both use this cache.
+          dpkg-reconfigure -f noninteractive keyboard-configuration
+
           chmod 0600 /etc/netplan/01-network-manager.yaml
           chmod 0755 /usr/local/sbin/* /usr/local/bin/workstation-gpg-setup /usr/local/bin/yk-switch
           chmod 0700 /etc/skel/.local/share/keyrings

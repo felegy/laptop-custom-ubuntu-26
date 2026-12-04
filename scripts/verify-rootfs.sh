@@ -22,16 +22,23 @@ check "no ubuntu user"       sh -c '! id ubuntu'
 check "root locked"          sh -c 'passwd -S root | grep -q " L "'
 check "zram config"          test -f /etc/systemd/zram-generator.conf
 check "flatpak timer"        test -L /etc/systemd/system/timers.target.wants/firstboot-flatpak.timer
+check "hu console keymap"    sh -c "zcat /etc/console-setup/cached_UTF-8_del.kmap.gz | grep -qE '^keycode +12 = \\+?U\\+00fc'"
 
 found=0
 for initrd in /boot/initrd.img-*; do
   [ -f "$initrd" ] || continue
   found=1
   list="$(lsinitrd "$initrd")"
-  for pattern in 'libfido2\.so' 'libcryptsetup-token-systemd-fido2' 'systemd-cryptsetup' 'btrfs' 'nvme' 'etc/vconsole\.conf'; do
+  for pattern in 'libfido2\.so' 'libcryptsetup-token-systemd-fido2' 'systemd-cryptsetup' 'btrfs' 'nvme' 'etc/console-setup/cached_UTF-8_del\.kmap'; do
     if grep -q -- "$pattern" <<<"$list"; then ok "initrd: $pattern"; else bad "initrd lacks: $pattern"; fi
   done
-  grep -qE 'keymaps/.*/hu\.(k)?map' <<<"$list" || echo "  WARN  initrd has no console keymap 'hu' (check the boot prompt layout)"
+  # Hungarian layout: keycode 12 (US '-') is u-diaeresis
+  kmap="$(lsinitrd -f etc/console-setup/cached_UTF-8_del.kmap "$initrd")"
+  if grep -qE '^keycode +12 = \+?U\+00fc' <<<"$kmap"; then
+    ok "initrd: hu console keymap"
+  else
+    bad "initrd console keymap is not hu (LUKS prompt layout)"
+  fi
 done
 [ "$found" -eq 1 ] || bad "no initrd in /boot"
 

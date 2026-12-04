@@ -12,7 +12,9 @@ stages:
           mkdir -p /etc/dracut.conf.d
           cat > /etc/dracut.conf.d/90-workstation.conf <<'EOF'
           hostonly="no"
-          add_dracutmodules+=" systemd crypt fido2 btrfs i18n "
+          # Ubuntu ships no kbd keymaps and no systemd-vconsole-setup, so the i18n module
+          # cannot work; console-setup loads the cached console-setup keymap instead.
+          add_dracutmodules+=" systemd crypt fido2 btrfs console-setup "
           # libfido2 is dlopen()ed, dracut's dependency scan does not see it
           install_items+=" /usr/lib/x86_64-linux-gnu/libfido2.so.1 "
           EOF
