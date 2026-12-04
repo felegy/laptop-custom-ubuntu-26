@@ -197,7 +197,11 @@ mount --rbind /sys "$TARGET/sys";  mount --make-rslave "$TARGET/sys"
 mount --rbind /run "$TARGET/run";  mount --make-rslave "$TARGET/run"
 in_target() { chroot "$TARGET" /usr/bin/env LANG=C.UTF-8 PATH=/usr/sbin:/usr/bin:/sbin:/bin "$@"; }
 
-[ "$TEST" -eq 1 ] && in_target systemctl enable workstation-selftest.service
+if [ "$TEST" -eq 1 ]; then
+  in_target systemctl enable workstation-selftest.service
+  # agetty vhangup()s ttyS0 and would cut off the self test's output
+  in_target systemctl mask serial-getty@ttyS0.service
+fi
 
 in_target useradd -m -s /usr/bin/zsh -G sudo "$USERNAME"
 if [ "$TEST" -eq 1 ]; then
