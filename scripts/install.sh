@@ -58,7 +58,8 @@ else
   [ "$type" = disk ] || die "$DISK is not a whole disk"
   [ -d /sys/firmware/efi ] || die "boot the Live USB in UEFI mode"
 fi
-if lsblk -nro MOUNTPOINTS "$DISK" | grep -q .; then die "$DISK or one of its partitions is in use"; fi
+mounts="$(lsblk -nro MOUNTPOINTS "$DISK")"
+[ -z "${mounts//[[:space:]]/}" ] || die "$DISK or one of its partitions is in use"
 [ ! -e "/dev/mapper/$MAPPER" ] || die "/dev/mapper/$MAPPER already exists"
 [ "$(blockdev --getsize64 "$DISK")" -ge $((20 * 1024 * 1024 * 1024)) ] || die "disk smaller than 20 GiB"
 if [ -f "$HERE/SHA256SUMS" ] && [ "$ROOTFS" = "$HERE/rootfs.tar.zst" ]; then

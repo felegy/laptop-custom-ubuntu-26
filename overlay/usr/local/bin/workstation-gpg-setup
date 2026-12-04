@@ -28,7 +28,8 @@ eval "$("$BREW" shellenv)"
 [ -f "$BREWFILE" ] || cp /usr/local/share/workstation/Brewfile "$BREWFILE"
 brew bundle --file="$BREWFILE"
 
-mkdir -p -m 700 "$HOME/.gnupg"
+mkdir -p "$HOME/.gnupg"
+chmod 700 "$HOME/.gnupg"
 put "$HOME/.gnupg/scdaemon.conf" <<'EOF'
 disable-ccid
 pcsc-driver /usr/lib/x86_64-linux-gnu/libpcsclite.so.1
