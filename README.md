@@ -41,6 +41,8 @@ Az apt csomagverziók a build idejétől függnek (lásd `output/packages.manife
 
 ## Telepítés
 
+Részletes, lépésenkénti leírás: [docs/TELEPITES.md](docs/TELEPITES.md).
+
 Előkészület:
 - a két YubiKey-en legyen beállítva a **FIDO2 PIN** (`ykman fido access change-pin`; ne futtass `fido reset`-et),
 - a céges SSD maradjon kivéve, a cél a saját NVMe,

@@ -1,0 +1,100 @@
+name: build and test
+
+# Full pipeline on an ephemeral GitHub-hosted VM: lint, package names, image,
+# rootfs export, install onto a loop device and boot it in QEMU (normal and
+# Secure Boot). The test steps need sudo and privileged Docker, which is fine
+# on a throwaway runner VM but must never be done on a shared build host.
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      upload_rootfs:
+        description: "Upload the installable output (rootfs.tar.zst etc.) as an artifact"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache \
+            /usr/local/share/boost /usr/local/.ghcup /usr/share/swift
+          docker image prune -af >/dev/null
+          df -h /
+          avail_gb=$(( $(df --output=avail -k / | tail -1) / 1024 / 1024 ))
+          [ "$avail_gb" -ge 35 ] || { echo "::error::only ${avail_gb} GiB free, need 35"; exit 1; }
+
+      - name: Host prerequisites (KVM, kernel modules)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || echo "::warning::no /dev/kvm, QEMU will use TCG (slow)"
+          sudo modprobe -a loop dm_crypt btrfs
+          lsmod | grep -E '^(loop|dm_crypt|btrfs) '
+
+      - name: make check
+        run: make check
+
+      - name: make check-packages
+        run: make check-packages
+
+      - name: make image
+        run: make image
+
+      - name: make rootfs
+        run: make rootfs
+
+      - name: make test (install on loop device + QEMU boot)
+        run: make test
+
+      - name: make test-secureboot
+        run: make test-secureboot
+
+      - name: Collect metadata
+        if: always()
+        run: |
+          mkdir -p ci-meta
+          cp output/SHA256SUMS output/packages.manifest ci-meta/ 2>/dev/null || true
+          docker image inspect --format '{{index .RepoDigests 0}}' ubuntu:26.04 > ci-meta/base-image-digest.txt 2>/dev/null || true
+          df -h / > ci-meta/disk-usage.txt
+
+      - name: Upload metadata
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: metadata
+          path: ci-meta/
+          retention-days: 30
+
+      # never upload test.img or recovery.key
+      - name: Upload installable output
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.upload_rootfs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ubuntu-workstation-rootfs
+          path: |
+            output/rootfs.tar.zst
+            output/install.sh
+            output/selftest.sh
+            output/packages.manifest
+            output/SHA256SUMS
+          compression-level: 0
+          retention-days: 7
