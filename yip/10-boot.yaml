@@ -22,7 +22,7 @@ stages:
           debconf-set-selections <<'EOF'
           grub-efi-amd64 grub2/update_nvram boolean false
           grub-efi-amd64 grub-efi/install_devices_empty boolean true
-          grub-efi-amd64 grub2/force_efi_extra_removable boolean true
+          grub-efi-amd64 grub2/no_efi_extra_removable boolean false
           EOF
 
           grep -hvE '^\s*(#|$)' /usr/share/workstation/packages/10-boot.list \

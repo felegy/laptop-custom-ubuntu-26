@@ -109,7 +109,7 @@ mkdir -p /run/workstation-install
 WORK="$(mktemp -d /run/workstation-install/XXXXXX)"
 chmod 700 "$WORK"
 KEY="$WORK/temp.key"
-head -c 64 /dev/urandom > "$KEY"
+(umask 077; head -c 64 /dev/urandom > "$KEY")
 cryptsetup luksFormat --batch-mode --type luks2 --key-file "$KEY" "$LUKS"
 cryptsetup open --allow-discards --key-file "$KEY" "$LUKS" "$MAPPER"
 OPENED=1
@@ -238,7 +238,8 @@ for dir in "$TARGET"/usr/lib/modules/*/; do
   in_target dracut --force --no-hostonly --kver "$kver" "/boot/initrd.img-$kver"
 done
 
-grub_args=(--target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ubuntu --uefi-secure-boot --force-extra-removable)
+# GRUB 2.14 installs the removable path (EFI/BOOT) by default; checked below.
+grub_args=(--target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ubuntu --uefi-secure-boot)
 if [ "$TEST" -eq 1 ]; then
   in_target grub-install "${grub_args[@]}" --no-nvram
 else
