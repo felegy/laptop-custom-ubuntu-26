@@ -5,10 +5,9 @@ name: build and test
 # Secure Boot). The test steps need sudo and privileged Docker, which is fine
 # on a throwaway runner VM but must never be done on a shared build host.
 
+# Manual only for now; an automatic trigger (webhook / repository_dispatch)
+# will be added once the full pipeline is in place.
 on:
-  push:
-    branches: [main, "feature/**"]
-  pull_request:
   workflow_dispatch:
     inputs:
       upload_rootfs:
@@ -86,7 +85,7 @@ jobs:
 
       # never upload test.img or recovery.key
       - name: Upload installable output
-        if: success() && github.event_name == 'workflow_dispatch' && inputs.upload_rootfs
+        if: success() && inputs.upload_rootfs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ubuntu-workstation-rootfs
