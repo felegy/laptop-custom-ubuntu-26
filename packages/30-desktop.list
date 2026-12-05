@@ -9,6 +9,7 @@ nautilus
 ptyxis
 gnome-keyring
 polkitd
+pkexec
 xwayland
 xdg-desktop-portal-gnome
 xdg-desktop-portal-gtk
