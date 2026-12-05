@@ -35,6 +35,14 @@ make test-secureboot  # a make test után
 A `make test` privilegizált konténert futtat loop és device-mapper eszközökkel. Ugyanazt az
 `install.sh`-t használja, mint a valódi telepítés, `--test` módban (YubiKey nélkül).
 
+Build gép megjegyzések:
+- A `make image` vagy `make rootfs` előtt futtass `umask 022`-t. A Dockerfile eltávolítja a csoport- és másik-írási
+  jogot a bemásolt fákról, és a `verify-rootfs` hibázik, ha visszajönne, de csoport-írható umask mellett a helyi
+  build még eltérhet a CI-s buildtől.
+- A `rootfs.tar.zst` kb. 1,6 GB. Ha a `/tmp` kis tmpfs, ne oda tedd.
+- A telepíthető kimenetre a CI-artifact a referencia; a helyi build nem bájtra azonos (időbélyegek, cache-ek, naplók
+  és az initrd eltér), de a konfigurációs fájlok és a binárisok megegyeznek.
+
 Reprodukálhatóság: a Makefile alapértelmezése még nincs rögzítve (TODO); a base image digestet parancssorból add meg:
 `make image BASE_IMAGE=ubuntu@sha256:...`. A yip verziója és checksumja a `Dockerfile`-ban rögzített.
 Az apt csomagverziók a build idejétől függnek (lásd `output/packages.manifest`).

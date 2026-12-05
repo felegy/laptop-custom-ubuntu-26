@@ -41,6 +41,14 @@ make test-secureboot  # run after make test
 `make test` runs a privileged container with loop and device-mapper devices. It uses the same
 `install.sh` as the real installation, in `--test` mode (no YubiKey).
 
+Build host notes:
+- Run `umask 022` before `make image` or `make rootfs`. The Dockerfile removes group/other write
+  bits from the copied trees, and `verify-rootfs` fails if they come back, but a group-writable
+  umask in the build shell still produces files that differ from the CI build.
+- `rootfs.tar.zst` is about 1.6 GB. Keep it out of `/tmp` if `/tmp` is a small tmpfs.
+- The CI artifact is the reference for the installable output; a local build is not byte-identical
+  (timestamps, caches, logs and the initrd differ), but the configuration files and binaries are the same.
+
 Reproducibility: the Makefile default is not pinned yet (TODO). Pin the base image digest on the command line:
 `make image BASE_IMAGE=ubuntu@sha256:...`. The yip version and checksum are pinned in the `Dockerfile`.
 apt package versions depend on the build date (see `output/packages.manifest`).
