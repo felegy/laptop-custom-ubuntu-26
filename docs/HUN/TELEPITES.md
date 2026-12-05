@@ -57,7 +57,7 @@ pendrive-ra (például a Startup Disk Creator vagy a `dd` segítségével, ez az
 ## 2. A laptop előkészítése
 
 1. **Firmware frissítése:** ha még a régi rendszer fut, `fwupdmgr refresh && fwupdmgr update`. Később is megteheted.
-2. **A céges SSD maradjon kiszerelve**, a cél a saját NVMe.
+2. **Távolíts el minden lemezt, amit meg akarsz tartani**; a cél a belső NVMe.
 3. **BIOS (F1 a Lenovo logónál):**
    - UEFI boot legyen beállítva (CSM/Legacy kikapcsolva, ha van ilyen opció).
    - A Secure Boot állapota maradjon, ahogy van. A rendszer Secure Boot nélkül is indul, az aláírt shim/GRUB lánc ettől még telepítve lesz.
@@ -110,7 +110,7 @@ A telepítő lépései és amit kér:
 | 1 | `Verifying checksum...` | automatikus; hiba esetén megáll, ilyenkor másold újra a fájlokat |
 | 2 | lemez táblázat, majd `EVERYTHING ON /dev/nvme0n1 WILL BE ERASED.` és `Type '<SERIAL>' to continue:` | gépeld be a sorozatszámot pontosan, ahogy kiírja |
 | 3 | `Hostname:` | kisbetű, szám, kötőjel (pl. `x1c7`) |
-| 4 | `Username:` | kisbetűs felhasználónév (pl. `felegy`) |
+| 4 | `Username:` | kisbetűs felhasználónév (pl. `user`) |
 | 5 | `== partitioning`, `== encryption`, `== filesystems`, `== extracting root filesystem` | várj; a kicsomagolás néhány percig tart |
 | 6 | `Set the login password for <user>` → `New password:` / `Retype new password:` | **hosszú** jelszó: ez a login, a TTY és a YubiKey nélküli sudo jelszava |
 | 7 | `Plug in ONLY YubiKey #1 and press Enter.` | csak az 1. kulcs legyen bedugva, Enter |
@@ -118,7 +118,7 @@ A telepítő lépései és amit kér:
 | 9 | a kulcs villog (`confirm presence`) | érintsd meg; előfordulhat, hogy **kétszer** kéri ⚠️ |
 | 10 | `Plug in ONLY YubiKey #2 and press Enter.` | húzd ki az 1.-t, dugd be a 2.-at, Enter, majd PIN és érintés |
 | 11 | `RECOVERY KEY: write it down...`, utána egy 8×8 karakteres, kötőjeles kulcs | **írd le papírra**, karakterre pontosan |
-| 12 | `Now type the recovery key back...` → `Enter passphrase for /dev/nvme0n1p3:` | gépeld vissza; addig kéri, amíg nem egyezik |
+| 12 | `Now type the recovery key back...` → `UNPLUG EVERY YUBIKEY, then press Enter.` → `Enter passphrase for /dev/nvme0n1p3:` | **húzd ki mindkét YubiKey-t**, majd gépeld vissza a kulcsot; csak a begépelt kulcs mehet át az ellenőrzésen; addig kéri, amíg nem egyezik |
 | 13 | `== initrd and bootloader` | várj (dracut, grub-install, update-grub) |
 | 14 | `LUKS header backup: .../luks-header-<host>.img` | a fejléc a pendrive-ra kerül, ha a telepítő onnan fut; hiba esetén csak figyelmeztetés jelenik meg |
 | 15 | `Installation finished.` | kész |

@@ -229,8 +229,13 @@ else
   done
   echo "RECOVERY KEY: write it down and keep it away from the laptop."
   enroll --recovery-key
+  # Keys must be unplugged, otherwise a FIDO2 token could unlock the disk and hide a wrong typed key.
+  # --disable-external-tokens restricts the check to the typed passphrase.
   echo "Now type the recovery key back to prove your copy is correct."
-  until cryptsetup open --test-passphrase "$LUKS"; do echo "that did not unlock the disk"; done
+  read -rp "UNPLUG EVERY YUBIKEY, then press Enter. "
+  until cryptsetup open --test-passphrase --disable-external-tokens "$LUKS"; do
+    echo "that did not unlock the disk (check that every YubiKey is still unplugged)"
+  done
 fi
 enroll --wipe-slot=password
 # exit codes: 0 = key still works, 2 = wrong passphrase (wanted), anything else = unknown

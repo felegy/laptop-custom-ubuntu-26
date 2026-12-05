@@ -52,7 +52,7 @@ Részletes, lépésenkénti leírás: [TELEPITES.md](TELEPITES.md).
 
 Előkészület:
 - a két YubiKey-en legyen beállítva a **FIDO2 PIN** (`ykman fido access change-pin`; ne futtass `fido reset`-et),
-- a céges SSD maradjon kivéve, a cél a saját NVMe,
+- távolíts el minden lemezt, amit meg akarsz tartani; a cél a belső NVMe,
 - BIOS/firmware frissítés, ha lehetséges (`fwupdmgr` később is futtatható).
 
 1. Másold az `output/` mappából a `rootfs.tar.zst`, `install.sh`, `selftest.sh`, `packages.manifest` és `SHA256SUMS` fájlokat (a `test.img`, `recovery.key` és `test-install.sh` nélkül) egy második, **ext4 vagy exFAT** pendrive-ra.
@@ -61,7 +61,7 @@ Előkészület:
 4. `sudo bash ./install.sh /dev/nvme0n1`
 
 A telepítő bekéri a lemez sorozatszámát megerősítésként, a hostname-et, a felhasználót, a jelszót,
-a két YubiKey-t, majd kiírja a recovery key-t és visszakéri. A `luks-header-<host>.img` a pendrive-ra
+a két YubiKey-t, majd kiírja a recovery key-t és visszakéri (közben húzd ki a YubiKey-eket). A `luks-header-<host>.img` a pendrive-ra
 kerül: vidd offline tárolóra a recovery key-jel együtt (de ne ugyanoda).
 
 `dd` / `bmaptool` és partíció-növelés nem kell: a telepítő a teljes lemezt particionálja.

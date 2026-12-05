@@ -59,7 +59,7 @@ tool such as Startup Disk Creator or `dd`. This applies to the Ubuntu ISO, not t
 ## 2. Preparing the laptop
 
 1. **Update the firmware** if the old system is still running: `fwupdmgr refresh && fwupdmgr update`. You can also do this later.
-2. **Leave the company SSD out.** The target is the internal NVMe.
+2. **Remove any disk you want to keep.** The target is the internal NVMe.
 3. **BIOS (F1 at the Lenovo logo):**
    - Set UEFI boot (disable CSM/Legacy, if the option exists).
    - Leave Secure Boot as it is. The system boots without Secure Boot; the signed shim/GRUB chain is installed anyway.
@@ -120,7 +120,7 @@ What the installer shows and asks:
 | 9 | The key blinks (`confirm presence`) | Touch the key. It may ask **twice**. ⚠️ |
 | 10 | `Plug in ONLY YubiKey #2 and press Enter.` | Unplug key #1, plug in key #2, press Enter, then enter the PIN and touch. |
 | 11 | `RECOVERY KEY: write it down...` followed by a key of 8-character groups joined by dashes | **Write it on paper**, exactly. |
-| 12 | `Now type the recovery key back...` → `Enter passphrase for /dev/nvme0n1p3:` | Type the key back. The installer repeats until it matches. |
+| 12 | `Now type the recovery key back...` → `UNPLUG EVERY YUBIKEY, then press Enter.` → `Enter passphrase for /dev/nvme0n1p3:` | Unplug **all** YubiKeys first, then type the key back. Only the typed key can pass this check. The installer repeats until it matches. |
 | 13 | `== initrd and bootloader` | Wait (dracut, grub-install, update-grub). |
 | 14 | `LUKS header backup: .../luks-header-<host>.img` | Written to the USB stick when the installer runs from it. On failure the installer only prints a warning. |
 | 15 | `Installation finished.` | Done. |

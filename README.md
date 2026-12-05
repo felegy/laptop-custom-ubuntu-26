@@ -58,7 +58,7 @@ Detailed step-by-step guide: [docs/INSTALL.md](docs/INSTALL.md).
 
 Preparation:
 - Set a **FIDO2 PIN** on both YubiKeys (`ykman fido access change-pin`; never run `fido reset`).
-- Leave the company SSD out; the target is the internal NVMe.
+- Remove any disk you want to keep; the target is the internal NVMe.
 - Update BIOS/firmware if possible (`fwupdmgr` can also be run later).
 
 1. Copy `rootfs.tar.zst`, `install.sh`, `selftest.sh`, `packages.manifest` and `SHA256SUMS` from `output/` to a second USB stick formatted as **ext4 or exFAT**. Do not copy `test.img`, `recovery.key` or `test-install.sh`.
