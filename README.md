@@ -6,7 +6,7 @@ LUKS2 + btrfs, and YubiKey 5 for disk unlock, login, sudo, GPG and SSH.
 > **Status:** the image builds, and the installer runs and boots in QEMU (with and without
 > Secure Boot) in CI, on a loop device. Hardware-specific parts are not verified yet: YubiKey/FIDO2
 > unlock and login, the Hungarian keymap on the plymouth prompt, PAM/GDM/sudo/polkit with a
-> YubiKey, and GPG/SSH. See [docs/TELEPITES.md](docs/TELEPITES.md) for the checklist.
+> YubiKey, and GPG/SSH. See [docs/INSTALL.md](docs/INSTALL.md) for the checklist.
 
 ## Design decisions
 
@@ -51,7 +51,7 @@ manually (`workflow_dispatch`). It runs `check`, `check-packages`, `image`, `roo
 
 ## Installation
 
-Detailed step-by-step guide: [docs/TELEPITES.md](docs/TELEPITES.md).
+Detailed step-by-step guide: [docs/INSTALL.md](docs/INSTALL.md).
 
 Preparation:
 - Set a **FIDO2 PIN** on both YubiKeys (`ykman fido access change-pin`; never run `fido reset`).
