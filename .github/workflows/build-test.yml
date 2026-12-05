@@ -68,7 +68,7 @@ jobs:
         run: make test-secureboot
 
       - name: Collect metadata
-        if: always()
+        if: success()
         run: |
           mkdir -p ci-meta
           cp output/SHA256SUMS output/packages.manifest ci-meta/ 2>/dev/null || true
@@ -76,7 +76,7 @@ jobs:
           df -h / > ci-meta/disk-usage.txt
 
       - name: Upload metadata
-        if: always()
+        if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: metadata
