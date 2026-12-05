@@ -8,6 +8,8 @@ LUKS2 + btrfs, and YubiKey 5 for disk unlock, login, sudo, GPG and SSH.
 > unlock and login, the Hungarian keymap on the plymouth prompt, PAM/GDM/sudo/polkit with a
 > YubiKey, and GPG/SSH. See [docs/INSTALL.md](docs/INSTALL.md) for the checklist.
 
+Hungarian version: [docs/HUN/README.md](docs/HUN/README.md).
+
 ## Design decisions
 
 | Topic | Choice |

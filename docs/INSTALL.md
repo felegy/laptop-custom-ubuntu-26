@@ -4,6 +4,8 @@
 > `make test-secureboot`) on a loop device. They have **not** been run on the real laptop yet.
 > Items marked ⚠️ are not verified.
 
+Hungarian version: [HUN/TELEPITES.md](HUN/TELEPITES.md).
+
 The installer **erases the whole target disk**. There is no `dd`-able image: `install.sh`, run from a
 Live USB, partitions the disk, encrypts it and extracts `rootfs.tar.zst`.
 
