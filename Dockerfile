@@ -24,6 +24,10 @@ RUN yip -s build /etc/yip.d/
 
 # 2) our own configuration goes on top of the packaged defaults
 COPY overlay/ /
+# COPY carries the permissions of the local checkout, and a checkout made with a
+# group-writable umask (002) would leak group-write bits into the image.
+# Remove group/other write from the copied trees only; the base image is left as it is.
+RUN find /etc /usr/local /usr/share/workstation \( -type f -o -type d \) -perm /022 -exec chmod go-w {} +
 RUN yip -s finalize /etc/yip.d/
 
 # 3) fail the build if the result is not what we expect

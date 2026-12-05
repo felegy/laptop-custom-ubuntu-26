@@ -20,6 +20,8 @@ check "signed grub"          test -n "$(ls /usr/lib/grub/x86_64-efi-signed/* 2>/
 check "update-grub restored" test ! -L /usr/sbin/update-grub
 check "no ubuntu user"       sh -c '! id ubuntu'
 check "root locked"          sh -c 'passwd -S root | grep -q " L "'
+check "/etc is 0755"         sh -c '[ "$(stat -c %a /etc)" = 755 ]'
+check "no group/world write" sh -c '! find /etc /usr/local -xdev \( -type f -o -type d \) -perm /022 | grep -q .'
 check "zram config"          test -f /etc/systemd/zram-generator.conf
 check "flatpak timer"        test -L /etc/systemd/system/timers.target.wants/firstboot-flatpak.timer
 check "hu console keymap"    sh -c "zcat /etc/console-setup/cached_UTF-8_del.kmap.gz | grep -qE '^keycode +12 = \\+?U\\+00fc'"
