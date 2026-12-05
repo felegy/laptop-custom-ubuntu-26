@@ -15,8 +15,21 @@ t "gdm active"           wait_active gdm.service
 t "NetworkManager"       wait_active NetworkManager.service
 t "pcscd socket"         wait_active pcscd.socket
 t "flatpak timer"        wait_active firstboot-flatpak.timer
-t "apt snapshot"         sh -c '/usr/local/sbin/workstation-snapshot test && ls /.snapshots | grep -q -- -test'
-say "SELFTEST: secure boot: $(mokutil --sb-state 2>/dev/null || echo unknown)"
+t "apt snapshot"         sh -c 'before=$(ls /.snapshots); /usr/local/sbin/workstation-snapshot test && after=$(ls /.snapshots); [ "$before" != "$after" ] && printf "%s\n" "$after" | grep -q -- "-test$"'
+t "no failed units"      sh -c '[ -z "$(systemctl --failed --no-legend --plain --no-pager)" ]'
+
+# Expected Secure Boot state comes from the test harness (SMBIOS type 11), not from the disk.
+expect="$(grep -ao 'workstation-test-secureboot=[a-z]*' /sys/firmware/dmi/entries/11-*/raw 2>/dev/null | head -n 1 | sed 's/.*=//')"
+sb_state="$(mokutil --sb-state 2>&1 || true)"
+say "SELFTEST: secure boot expected=${expect:-missing} reported=$(printf '%s' "$sb_state" | tr '\n' ' ')"
+sb_on()  { printf '%s' "$sb_state" | grep -q 'SecureBoot enabled'; }
+sb_off() { printf '%s' "$sb_state" | grep -qE 'SecureBoot disabled|not supported'; }
+case "$expect" in
+  on)  t "secure boot enabled"  sb_on ;;
+  off) t "secure boot disabled" sb_off ;;
+  *)   say "SELFTEST: FAIL no secure boot expectation in SMBIOS"; fail=1 ;;
+esac
+
 say "SELFTEST: failed units:"
 systemctl --failed --no-legend --no-pager | while read -r line; do say "SELFTEST:   $line"; done
 if [ "$fail" -eq 0 ]; then say "SELFTEST-RESULT: PASS"; else say "SELFTEST-RESULT: FAIL"; fi

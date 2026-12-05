@@ -10,6 +10,11 @@ BREWFILE="$HOME/.Brewfile"
 
 [ "$(id -u)" -ne 0 ] || { echo "do not run as root" >&2; exit 1; }
 
+# Fetch the key first: a bad URL must fail before anything is installed.
+keyfile="$(mktemp)"; installer=""
+trap 'rm -f "$keyfile" "$installer"' EXIT
+curl -fsSL -o "$keyfile" "$PGP_KEY_URL" || { echo "cannot download PGP_KEY_URL: $PGP_KEY_URL" >&2; exit 1; }
+
 # write stdin to $1, keeping a backup of a differing existing file
 put() {
   local dst="$1" tmp; tmp="$(mktemp)"; cat > "$tmp"
@@ -22,8 +27,9 @@ if [ ! -x "$BREW" ]; then
   sudo -v
   installer="$(mktemp)"
   curl -fsSL -o "$installer" https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh
+  sudo -v   # the installer can run longer than the sudo timestamp
   NONINTERACTIVE=1 bash "$installer"
-  rm -f "$installer"
+  rm -f "$installer"; installer=""
 fi
 eval "$("$BREW" shellenv)"
 
@@ -71,7 +77,7 @@ systemctl --user enable gpg-agent-brew.service
 systemctl --user restart gpg-agent-brew.service
 export SSH_AUTH_SOCK; SSH_AUTH_SOCK="$(gpgconf --list-dirs agent-ssh-socket)"
 
-curl -fsSL "$PGP_KEY_URL" | gpg --import
+gpg --import "$keyfile"
 
 if command -v flatpak >/dev/null && flatpak info com.visualstudio.code >/dev/null 2>&1; then
   flatpak override --user --socket=ssh-auth --filesystem=xdg-run/gnupg com.visualstudio.code

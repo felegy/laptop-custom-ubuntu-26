@@ -37,6 +37,9 @@ if [ "${1:-}" = --disable ]; then disable; exit 0; fi
 user="${SUDO_USER:-}"
 [ -n "$user" ] && [ "$user" != root ] || die "run via sudo from your own account"
 mkdir -p "$STATE"
+# Drop the unplug-lock rule while keys are swapped; it is written again at the end.
+rm -f "$UDEV"
+reload
 
 echo "Keep a second terminal with a root shell open (sudo -i) until you have tested everything."
 echo
@@ -60,16 +63,26 @@ first="$(enroll -u "$user")"
 read -rp "Swap: plug in ONLY YubiKey #2 and press Enter. "
 second="$(enroll -n)"
 [ -n "$first" ] && [ -n "$second" ] || die "enrollment returned nothing"
+[ "${first%%:*}" = "$user" ] || die "unexpected pamu2fcfg output for the first key"
+[ "${second:0:1}" = ":" ] || die "unexpected pamu2fcfg output for the second key (no leading ':')"
 
 new="$(mktemp)"
+prev="$STATE/u2f_mappings.prev"
 trap 'rm -f "$new" "$TESTSVC"' EXIT
 if [ -f "$MAP" ]; then grep -v "^${user}:" "$MAP" > "$new" || true; fi
 printf '%s%s\n' "$first" "$second" >> "$new"
+# keep the previous mapping, so a failed test puts the old one back
+if [ -f "$MAP" ]; then cp -a "$MAP" "$prev"; else rm -f "$prev"; fi
+restore() {
+  if [ -f "$prev" ]; then install -m 0644 -o root -g root "$prev" "$MAP"; else rm -f "$MAP"; fi
+  rm -f "$prev"
+}
 install -m 0644 -o root -g root "$new" "$MAP"
 
-test_key || die "YubiKey #2 failed, PAM was not changed"
+test_key || { restore; die "YubiKey #2 failed; mapping restored, PAM was not changed"; }
 read -rp "Swap back: plug in ONLY YubiKey #1 and press Enter. "
-test_key || die "YubiKey #1 failed, PAM was not changed"
+test_key || { restore; die "YubiKey #1 failed; mapping restored, PAM was not changed"; }
+rm -f "$prev"
 
 if [ ! -f /etc/pam.d/polkit-1 ]; then
   [ -f /usr/lib/pam.d/polkit-1 ] || die "no polkit-1 PAM file found"
@@ -87,6 +100,11 @@ add_line() { # file, line
   awk -v l="$line" '/^@include common-auth/ && !done { print l; done=1 } { print }' "$f" > "$tmp"
   cat "$tmp" > "$f"; rm -f "$tmp"
 }
+
+for f in sudo sudo-i polkit-1 gdm-password; do
+  [ -f "/etc/pam.d/$f" ] || continue
+  grep -q '^@include common-auth' "/etc/pam.d/$f" || die "/etc/pam.d/$f has no '@include common-auth'; nothing was changed"
+done
 
 add_line sudo "$TOUCH_LINE"
 add_line sudo-i "$TOUCH_LINE"

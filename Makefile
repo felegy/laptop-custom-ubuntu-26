@@ -16,7 +16,8 @@ check:
 	@for f in scripts/*.sh overlay/usr/local/sbin/* overlay/usr/local/bin/*; do \
 	  case "$$(head -n1 $$f)" in *bash*) bash -n $$f ;; *) sh -n $$f ;; esac || exit 1; \
 	done; echo "shell syntax ok"
-	@if command -v shellcheck >/dev/null; then shellcheck -S warning scripts/*.sh overlay/usr/local/sbin/* overlay/usr/local/bin/*; else echo "shellcheck not installed, skipped"; fi
+	@command -v shellcheck >/dev/null || { echo "shellcheck is required (brew install shellcheck, or apt install shellcheck)"; exit 1; }
+	shellcheck -S warning scripts/*.sh overlay/usr/local/sbin/* overlay/usr/local/bin/*
 
 check-packages:
 	ENGINE=$(ENGINE) BASE_IMAGE=$(BASE_IMAGE) bash scripts/check-packages.sh

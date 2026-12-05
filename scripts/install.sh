@@ -62,9 +62,12 @@ mounts="$(lsblk -nro MOUNTPOINTS "$DISK")"
 [ -z "${mounts//[[:space:]]/}" ] || die "$DISK or one of its partitions is in use"
 [ ! -e "/dev/mapper/$MAPPER" ] || die "/dev/mapper/$MAPPER already exists"
 [ "$(blockdev --getsize64 "$DISK")" -ge $((20 * 1024 * 1024 * 1024)) ] || die "disk smaller than 20 GiB"
-if [ -f "$HERE/SHA256SUMS" ] && [ "$ROOTFS" = "$HERE/rootfs.tar.zst" ]; then
-  echo "Verifying checksum..."
-  (cd "$HERE" && grep ' rootfs.tar.zst$' SHA256SUMS | sha256sum -c -) || die "checksum mismatch"
+if [ "$ROOTFS" = "$HERE/rootfs.tar.zst" ]; then
+  [ -f "$HERE/SHA256SUMS" ] || [ "$TEST" -eq 1 ] || die "SHA256SUMS is missing next to install.sh; refusing to install an unverified rootfs"
+  if [ -f "$HERE/SHA256SUMS" ]; then
+    echo "Verifying checksum..."
+    (cd "$HERE" && grep ' rootfs.tar.zst$' SHA256SUMS | sha256sum -c -) || die "checksum mismatch"
+  fi
 fi
 
 # ---------------------------------------------------------------- questions
@@ -230,9 +233,14 @@ else
   until cryptsetup open --test-passphrase "$LUKS"; do echo "that did not unlock the disk"; done
 fi
 enroll --wipe-slot=password
-if cryptsetup open --test-passphrase --key-file "$KEY" "$LUKS" 2>/dev/null; then
-  die "temporary key is still active"
-fi
+# exit codes: 0 = key still works, 2 = wrong passphrase (wanted), anything else = unknown
+rc=0
+cryptsetup open --test-passphrase --key-file "$KEY" "$LUKS" >/dev/null 2>&1 || rc=$?
+case "$rc" in
+  0) die "temporary key is still active" ;;
+  2) ;;
+  *) die "could not verify that the temporary key was removed (cryptsetup exit $rc)" ;;
+esac
 rm -f "$KEY"
 
 # ---------------------------------------------------------------- initrd + bootloader

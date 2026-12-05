@@ -27,6 +27,7 @@ cmd = ["qemu-system-x86_64", "-machine", "q35,smm=on", "-m", "4096", "-smp", "4"
        "-drive", "if=pflash,format=raw,file=/tmp/vars.fd",
        "-drive", f"if=none,id=d,format=raw,file={a.disk},snapshot=on",
        "-device", "nvme,drive=d,serial=wstest",
+       "-smbios", "type=11,value=workstation-test-secureboot=" + ("on" if a.secure_boot else "off"),
        "-device", "virtio-vga", "-display", "none", "-monitor", "none",
        "-serial", "stdio", "-nic", "user,model=virtio-net-pci", "-no-reboot"]
 
