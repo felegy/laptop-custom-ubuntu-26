@@ -23,7 +23,7 @@ expect="$(grep -ao 'workstation-test-secureboot=[a-z]*' /sys/firmware/dmi/entrie
 sb_state="$(mokutil --sb-state 2>&1 || true)"
 say "SELFTEST: secure boot expected=${expect:-missing} reported=$(printf '%s' "$sb_state" | tr '\n' ' ')"
 sb_on()  { printf '%s' "$sb_state" | grep -q 'SecureBoot enabled'; }
-sb_off() { printf '%s' "$sb_state" | grep -qE 'SecureBoot disabled|not supported'; }
+sb_off() { printf '%s' "$sb_state" | grep -qE "SecureBoot disabled|doesn't support Secure Boot|not supported"; }
 case "$expect" in
   on)  t "secure boot enabled"  sb_on ;;
   off) t "secure boot disabled" sb_off ;;
