@@ -3,6 +3,7 @@
 > **Állapot:** a telepítő (`install.sh`) és az első boot a CI-ban, QEMU virtuális gépen (`make test`,
 > `make test-secureboot`) már lefutott, loop eszközön. Valódi laptopon még **nem** futott.
 > Az első éles telepítés előtt ellenőrizd a ⚠️ jelű, hardverhez kötött pontokat.
+> A telepítő interaktív ága (soros promptok, név, jelszavak, YubiKey-ciklusok, fejléc-mentés) nincs CI-ban futtatva.
 
 A telepítő a **teljes céllemezt törli**. Nincs `dd`-zhető lemezkép: a Live USB-ről futó
 `install.sh` particionál, titkosít és kicsomagolja a `rootfs.tar.zst`-t.
@@ -72,7 +73,7 @@ pendrive-ra (például a Startup Disk Creator vagy a `dd` segítségével, ez az
 
 ### 3.1 Szükséges eszközök a Live rendszerben ⚠️
 
-Az `install.sh` ellenőrzi ezeket, és név szerint jelzi, ha valamelyik hiányzik:
+Az `install.sh` ellenőrzi ezeket, és az első hiányzót név szerint jelzi:
 `sfdisk wipefs blkdiscard cryptsetup mkfs.vfat mkfs.ext4 mkfs.btrfs btrfs tar zstd blkid lsblk findmnt`.
 Ha valami hiányzik (hálózat kell hozzá):
 
@@ -96,7 +97,7 @@ A két pendrive `sda`/`sdb` néven, `usb` TRAN értékkel látszik. Ezeket **ne*
 Dugd be a második pendrive-ot (a fájlkezelő felcsatolja), majd:
 
 ```bash
-cd /media/ubuntu/<PENDRIVE>      # a pendrive neve; ls /media/ubuntu/ megmutatja
+cd /media/$USER/<PENDRIVE>       # a pendrive neve; ls /media/$USER/ megmutatja
 sudo bash ./install.sh /dev/nvme0n1
 ```
 
@@ -119,7 +120,7 @@ A telepítő lépései és amit kér:
 | 11 | `RECOVERY KEY: write it down...`, utána egy 8×8 karakteres, kötőjeles kulcs | **írd le papírra**, karakterre pontosan |
 | 12 | `Now type the recovery key back...` → `Enter passphrase for /dev/nvme0n1p3:` | gépeld vissza; addig kéri, amíg nem egyezik |
 | 13 | `== initrd and bootloader` | várj (dracut, grub-install, update-grub) |
-| 14 | `LUKS header backup: .../luks-header-<host>.img` | a fejléc mentése a pendrive-ra került |
+| 14 | `LUKS header backup: .../luks-header-<host>.img` | a fejléc a pendrive-ra kerül, ha a telepítő onnan fut; hiba esetén csak figyelmeztetés jelenik meg |
 | 15 | `Installation finished.` | kész |
 
 Ha egy kulcs felvétele nem sikerül (`Enrollment failed...`), ellenőrizd a kulcsot és a PIN-t, majd
@@ -137,10 +138,10 @@ Enter: a telepítő újrapróbálja. Hiba esetén a telepítő leállítja a fol
 1. **GRUB menü** (3 mp): az alapértelmezett bejegyzés indul.
 2. **Lemezfeloldás:**
    - YubiKey-jel: dugd be bármelyik kulcsot, add meg a **FIDO2 PIN**-t, majd érintsd meg a kulcsot.
-   - Kulcs nélkül kb. **10 mp** után jelszómező jelenik meg: írd be a **recovery key**-t.
+   - Kulcs nélkül kb. **10 mp** után (⚠️ CI nem teszteli) jelszómező jelenik meg: írd be a **recovery key**-t.
    - A boot prompt kiosztása magyar; a recovery key kötőjele a magyar `-` billentyű. ⚠️ Ezt az első bootnál ellenőrizd.
 3. **GDM:** lépj be a felhasználóval és **jelszóval** (a YubiKey login még nincs beállítva).
-4. **Wi-Fi beállítása.** Az alkalmazások (Flatpak) pár percen belül maguktól települnek:
+4. **Wi-Fi beállítása.** Az alkalmazások (Flatpak) pár percen belül maguktól települnek (⚠️ CI nem teszteli):
    ```bash
    journalctl -u firstboot-flatpak -f
    ```
@@ -155,7 +156,7 @@ Enter: a telepítő újrapróbálja. Hiba esetén a telepítő leállítja a fol
    ```bash
    sudo workstation-yubikey-setup
    ```
-   Kéri, hogy csak az 1. kulcsot dugd be, majd csak a 2.-at. Mindkettőt teszteli (érintés, majd PIN + érintés),
+   Kéri, hogy csak az 1. kulcsot dugd be, majd csak a 2.-at, végül ismét az 1.-et. Mindkettőt teszteli (érintés, majd PIN + érintés),
    és csak siker esetén módosítja a PAM-ot. Utána teszteld:
    ```bash
    sudo -k; sudo true       # kulccsal: érintés; kulcs nélkül: jelszó

@@ -2,7 +2,8 @@
 
 > **Status:** the installer (`install.sh`) and the first boot are tested in CI in QEMU (`make test`,
 > `make test-secureboot`) on a loop device. They have **not** been run on the real laptop yet.
-> Items marked ⚠️ are not verified.
+> The interactive installer branch (serial prompts, hostname, user, passwords, YubiKey loops, header backup)
+> is not run by CI, which uses `--test` mode. Items marked ⚠️ are not verified.
 
 Hungarian version: [HUN/TELEPITES.md](HUN/TELEPITES.md).
 
@@ -74,7 +75,7 @@ tool such as Startup Disk Creator or `dd`. This applies to the Ubuntu ISO, not t
 
 ### 3.1 Tools needed in the Live system ⚠️
 
-`install.sh` checks for these and names any that are missing:
+`install.sh` checks for these and names the first one that is missing:
 `sfdisk wipefs blkdiscard cryptsetup mkfs.vfat mkfs.ext4 mkfs.btrfs btrfs tar zstd blkid lsblk findmnt`.
 If something is missing (this needs the network):
 
@@ -121,7 +122,7 @@ What the installer shows and asks:
 | 11 | `RECOVERY KEY: write it down...` followed by a key of 8-character groups joined by dashes | **Write it on paper**, exactly. |
 | 12 | `Now type the recovery key back...` → `Enter passphrase for /dev/nvme0n1p3:` | Type the key back. The installer repeats until it matches. |
 | 13 | `== initrd and bootloader` | Wait (dracut, grub-install, update-grub). |
-| 14 | `LUKS header backup: .../luks-header-<host>.img` | The header backup is on the USB stick. |
+| 14 | `LUKS header backup: .../luks-header-<host>.img` | Written to the USB stick when the installer runs from it. On failure the installer only prints a warning. |
 | 15 | `Installation finished.` | Done. |
 
 If enrolling a key fails (`Enrollment failed...`), check the key and the PIN, then press Enter: the
@@ -139,10 +140,10 @@ run `install.sh` again from the beginning.
 1. **GRUB menu** (3 seconds): the default entry starts.
 2. **Disk unlock:**
    - With a YubiKey: insert either key, enter the **FIDO2 PIN**, then touch the key.
-   - Without a key: after about **10 seconds** a password prompt appears. Enter the **recovery key**.
+   - Without a key: after about **10 seconds** (⚠️ not tested in CI) a password prompt appears. Enter the **recovery key**.
    - The boot prompt uses the Hungarian layout, so the dash is on the Hungarian `-` key. ⚠️ Check this on the first boot.
 3. **GDM:** log in with your user and **password** (the YubiKey login is not set up yet).
-4. **Set up Wi-Fi.** Flatpak apps install by themselves within a few minutes:
+4. **Set up Wi-Fi.** Flatpak apps install by themselves within a few minutes (⚠️ not tested in CI):
    ```bash
    journalctl -u firstboot-flatpak -f
    ```
@@ -157,7 +158,7 @@ run `install.sh` again from the beginning.
    ```bash
    sudo workstation-yubikey-setup
    ```
-   It asks you to insert only key #1, then only key #2. It tests both (touch, then PIN + touch),
+   It asks you to insert only key #1, then only key #2, and then asks you to plug key #1 back in. It tests both (touch, then PIN + touch),
    and changes the PAM configuration only if both tests pass. Then test:
    ```bash
    sudo -k; sudo true       # with the key: touch; without the key: password
@@ -167,7 +168,7 @@ run `install.sh` again from the beginning.
 3. Close the root shell only when everything works.
 4. GPG and SSH (as **your own user**, **not** with sudo):
    ```bash
-   workstation-gpg-setup
+   PGP_KEY_URL=<URL of your public OpenPGP key> workstation-gpg-setup
    ```
    It installs Homebrew and the `~/.Brewfile` packages, configures gpg-agent with SSH support, and
    imports your public key. Log out and back in at the end.

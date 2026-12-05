@@ -3,7 +3,7 @@
 Reprodukálható minimal alap (Dockerfile + [yip](https://github.com/mudler/yip)), LUKS2 + btrfs,
 YubiKey 5 a lemezfeloldáshoz, loginhoz, sudóhoz, GPG-hez és SSH-hoz.
 
-> **Állapot:** a build és a boot a CI-ban igazolt: a lemezkép felépül, a telepítő és az első boot lefut QEMU-ban, Secure Boot nélkül és azzal is (loop eszközön). A hardveres részek (YubiKey/FIDO2, a magyar kiosztás a plymouth promptnál, PAM/GDM/sudo/polkit YubiKey-jel, GPG/SSH) még nincsenek ellenőrizve; ezeket a [TELEPITES.md](TELEPITES.md) ellenőrzőlistája tartalmazza.
+> **Állapot:** a build és a boot a CI-ban igazolt (a telepítő interaktív ága, azaz a soros promptok, név, jelszavak, YubiKey-ciklusok és a fejléc-mentés, nincs CI-ban futtatva): a lemezkép felépül, a telepítő és az első boot lefut QEMU-ban, Secure Boot nélkül és azzal is (loop eszközön). A hardveres részek (YubiKey/FIDO2, a magyar kiosztás a plymouth promptnál, PAM/GDM/sudo/polkit YubiKey-jel, GPG/SSH) még nincsenek ellenőrizve; ezeket a [TELEPITES.md](TELEPITES.md) ellenőrzőlistája tartalmazza.
 
 ## Döntések
 
@@ -27,7 +27,7 @@ YubiKey 5 a lemezfeloldáshoz, loginhoz, sudóhoz, GPG-hez és SSH-hoz.
 make check            # shell szintaxis (shellcheck, ha van)
 make check-packages   # minden csomagnév létezik-e a 26.04-ben
 make image            # image + verify-rootfs
-make rootfs           # output/: rootfs.tar.zst, SHA256SUMS, packages.manifest, install.sh
+make rootfs           # output/: rootfs.tar.zst, SHA256SUMS, packages.manifest, install.sh, selftest.sh
 make test             # telepítés virtuális lemezre + QEMU boot (sudo, KVM ajánlott)
 make test-secureboot  # a make test után
 ```
@@ -35,7 +35,7 @@ make test-secureboot  # a make test után
 A `make test` privilegizált konténert futtat loop és device-mapper eszközökkel. Ugyanazt az
 `install.sh`-t használja, mint a valódi telepítés, `--test` módban (YubiKey nélkül).
 
-Reprodukálhatóság: rögzítsd a base image digestet:
+Reprodukálhatóság: a Makefile alapértelmezése még nincs rögzítve (TODO); a base image digestet parancssorból add meg:
 `make image BASE_IMAGE=ubuntu@sha256:...`. A yip verziója és checksumja a `Dockerfile`-ban rögzített.
 Az apt csomagverziók a build idejétől függnek (lásd `output/packages.manifest`).
 
@@ -43,7 +43,7 @@ Az apt csomagverziók a build idejétől függnek (lásd `output/packages.manife
 
 A `.github/workflows/build-test.yml` a teljes folyamatot egy GitHub-hosted runneren futtatja. Kézzel indítható
 (`workflow_dispatch`). Lefuttatja a `check`, `check-packages`, `image`, `rootfs`, `test` és `test-secureboot`
-lépéseket. A metaadatok mindig feltöltésre kerülnek; a telepíthető kimenet csak akkor, ha az `upload_rootfs`
+lépéseket. A metaadatok csak sikeres futás után kerülnek feltöltésre; a telepíthető kimenet csak akkor, ha az `upload_rootfs`
 bemenet be van kapcsolva. A `test.img` és a `recovery.key` soha nem kerül feltöltésre.
 
 ## Telepítés
@@ -55,7 +55,7 @@ Előkészület:
 - a céges SSD maradjon kivéve, a cél a saját NVMe,
 - BIOS/firmware frissítés, ha lehetséges (`fwupdmgr` később is futtatható).
 
-1. Másold az `output/` tartalmát (a `test.img` és `recovery.key` nélkül) egy második, **ext4 vagy exFAT** pendrive-ra.
+1. Másold az `output/` mappából a `rootfs.tar.zst`, `install.sh`, `selftest.sh`, `packages.manifest` és `SHA256SUMS` fájlokat (a `test.img`, `recovery.key` és `test-install.sh` nélkül) egy második, **ext4 vagy exFAT** pendrive-ra.
 2. Bootolj Ubuntu 26.04 Live USB-ről (UEFI, F12), kösd hálózatra nem kötelező.
 3. `lsblk -o NAME,SIZE,MODEL,SERIAL` a céllemez azonosításához.
 4. `sudo bash ./install.sh /dev/nvme0n1`
@@ -68,10 +68,10 @@ kerül: vidd offline tárolóra a recovery key-jel együtt (de ne ugyanoda).
 
 ## Első boot
 
-1. LUKS: FIDO2 PIN, majd érintés. Kulcs nélkül kb. 10 mp után jelszómező: recovery key.
+1. LUKS: FIDO2 PIN, majd érintés. Kulcs nélkül kb. 10 mp után (⚠️ CI nem teszteli) jelszómező: recovery key.
    A recovery key kötőjeles; a boot prompt billentyűkiosztását ellenőrizd (magyar kiosztás a cél,
-   amerikai kiosztásnál a `-` a magyar `ü` billentyűn van).
-2. Belépés jelszóval, Wi-Fi beállítás. A Flatpak appok pár percen belül települnek:
+   a `-` jele eltérő billentyűn van amerikai és magyar kiosztásban, ezért a boot prompt kiosztását kövesd).
+2. Belépés jelszóval, Wi-Fi beállítás. A Flatpak appok pár percen belül települnek (⚠️ CI nem teszteli):
    `journalctl -u firstboot-flatpak -f`
 3. `sudo workstation-yubikey-setup` (közben tarts nyitva egy `sudo -i` shellt)
 4. `PGP_KEY_URL=<a publikus OpenPGP kulcsod URL-je> workstation-gpg-setup`, majd ki- és bejelentkezés
@@ -115,8 +115,14 @@ sudo sed -i '/# workstation-yubikey$/d' /mnt/etc/pam.d/{sudo,sudo-i,gdm-password
 **Elrontott frissítés:** `ls /.snapshots`, `sudo workstation-rollback <név>`, reboot.
 A `/boot` nincs a snapshotban: ha kell, válassz régebbi kernelt a GRUB menüben.
 
-**YubiKey elveszett:** a regisztrációját töröld a LUKS-ból (`sudo systemd-cryptenroll /dev/nvme0n1p3`
-listázza a slotokat, `--wipe-slot=N`), és futtasd újra a `workstation-yubikey-setup`-ot.
+**YubiKey elveszett:** töröld a regisztrációját a LUKS-ból (`sudo systemd-cryptenroll /dev/nvme0n1p3` listázza
+a slotokat, az elveszett kulcs slotját `--wipe-slot=N`-nel). Új kulcs regisztrálásához dugd be, majd futtasd:
+
+```bash
+sudo systemd-cryptenroll /dev/nvme0n1p3 --fido2-device=auto --fido2-with-client-pin=yes --fido2-with-user-presence=yes
+```
+
+Utána futtasd újra a `sudo workstation-yubikey-setup`-ot a PAM-leképezés frissítéséhez. ⚠️ Nincs tesztelve.
 
 ## Ismert korlátok
 

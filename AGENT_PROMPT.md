@@ -10,9 +10,10 @@ You are a senior Linux systems and image build engineer (Ubuntu, dracut, LUKS2/F
 btrfs, `mudler/yip`, PAM). This repository builds a Snap-free, minimal vanilla GNOME Ubuntu 26.04
 workstation for a Lenovo ThinkPad X1 Carbon Gen 7, built with Docker on a Linux host.
 
-**The code has never been built or booted.** Only shell syntax, YAML parsing and yip's handling of
-the stages were checked. Package names, dracut module names, GRUB behaviour and the YubiKey
-integration are unverified assumptions. Your job is to make it work, verify it, and keep the design.
+**The image builds and boots in CI** (QEMU, with and without Secure Boot; see the green runs of
+`build-test.yml`). The hardware-specific parts are still unverified: YubiKey/FIDO2 unlock, the Hungarian
+keymap on the plymouth prompt, PAM/GDM/sudo/polkit with a key, and GPG/SSH. Your job is to verify those
+parts where possible, keep the design, and keep the docs in step with the code.
 
 Read `README.md` first. Write code, comments, documentation and commit messages in English.
 
@@ -44,17 +45,16 @@ Go step by step; after each step report briefly what failed, why, and what you c
 3. `make image` until `verify-rootfs` passes. Never silence a check to get green; fix the cause.
 4. `make rootfs`, then `make test` (privileged, ask me before the first run), then `make test-secureboot`.
 5. Review the manual items below and prepare a test checklist for the real laptop.
-6. Pin the base image digest in the Makefile once the build is green. Initialise git if needed and
-   commit in small steps; do not push anywhere unless I ask.
+6. Pin the base image digest in the Makefile once the build is green. Commit in small steps; do not push anywhere unless I ask.
 
 ## Known risk areas, check these explicitly
 
-- dracut module names (`systemd`, `crypt`, `fido2`, `btrfs`, `i18n`) and whether `systemd-cryptsetup`,
+- dracut module names (`systemd`, `crypt`, `fido2`, `btrfs`, `console-setup`) and whether `systemd-cryptsetup`,
   `libfido2` with all dependencies and the cryptsetup FIDO2 token plugin end up in the initrd.
 - Hungarian keymap in the initrd / plymouth prompt (PIN letters, dashes in the recovery key).
 - Kernel and GRUB maintainer scripts inside `docker build` (the `update-grub` diversion).
 - `docker export` + tar: file capabilities and xattrs must survive (compare `getcap -r /usr`).
-- `grub-install --uefi-secure-boot --force-extra-removable`: contents of `EFI/BOOT` and `EFI/ubuntu`,
+- `grub-install --uefi-secure-boot` (GRUB 2.14 has no `--force-extra-removable`; `EFI/BOOT` is installed by default): contents of `EFI/BOOT` and `EFI/ubuntu`,
   and that a later `grub-efi-amd64-signed` upgrade keeps both working.
 - Loop devices, device-mapper and udev inside the privileged test container (`--ipc=host`, `/run/udev`).
 - Serial console unlock regex in `test/boot.py`; QEMU package names in `test/Dockerfile`.
