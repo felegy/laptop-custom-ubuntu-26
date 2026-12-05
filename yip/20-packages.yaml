@@ -1,0 +1,13 @@
+name: "hardware, desktop, security, tools"
+stages:
+  build:
+    - name: "Install package lists"
+      commands:
+        - |
+          #!/bin/bash
+          set -euo pipefail
+          for list in 20-hardware 30-desktop 40-security 50-containers-brew; do
+            echo "== ${list}"
+            grep -hvE '^\s*(#|$)' "/usr/share/workstation/packages/${list}.list" \
+              | xargs apt-get install -y --no-install-recommends
+          done

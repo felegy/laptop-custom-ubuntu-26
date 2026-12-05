@@ -1,0 +1,119 @@
+#!/bin/bash
+# YubiKey for GDM login / lock screen (PIN + touch, password fallback),
+# sudo and polkit (touch, password fallback), lock on removal.
+#
+#   sudo workstation-yubikey-setup            enroll two keys, test, enable
+#   sudo workstation-yubikey-setup --disable  remove everything it enabled
+set -euo pipefail
+
+ORIGIN=pam://workstation
+MAP=/etc/u2f_mappings
+STATE=/var/lib/workstation/yubikey
+MARK='# workstation-yubikey'
+COMMON="authfile=$MAP origin=$ORIGIN appid=$ORIGIN cue"
+TOUCH_LINE="auth sufficient pam_u2f.so $COMMON $MARK"
+PIN_LINE="auth sufficient pam_u2f.so $COMMON pinverification=1 userpresence=1 $MARK"
+OVERRIDE=/etc/systemd/system/polkit-agent-helper@.service.d/u2f.conf
+UDEV=/etc/udev/rules.d/90-yubikey-lock.rules
+TESTSVC=/etc/pam.d/workstation-u2f-test
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || die "run with sudo"
+
+reload() { systemctl daemon-reload; udevadm control --reload; }
+
+disable() {
+  for f in sudo sudo-i gdm-password polkit-1; do
+    [ -f "/etc/pam.d/$f" ] && sed -i "/$MARK\$/d" "/etc/pam.d/$f"
+  done
+  if [ -f "$STATE/created-polkit" ]; then rm -f /etc/pam.d/polkit-1 "$STATE/created-polkit"; fi
+  rm -f "$OVERRIDE" "$UDEV"
+  reload
+  echo "YubiKey authentication disabled."
+}
+
+if [ "${1:-}" = --disable ]; then disable; exit 0; fi
+
+user="${SUDO_USER:-}"
+[ -n "$user" ] && [ "$user" != root ] || die "run via sudo from your own account"
+mkdir -p "$STATE"
+
+echo "Keep a second terminal with a root shell open (sudo -i) until you have tested everything."
+echo
+
+enroll() { # $@ = extra pamu2fcfg arguments
+  pamu2fcfg -o "$ORIGIN" -i "$ORIGIN" "$@"
+}
+
+test_key() {
+  trap 'rm -f "$TESTSVC"' RETURN
+  echo "auth required pam_u2f.so $COMMON" > "$TESTSVC"
+  echo "-> touch test"
+  pamtester workstation-u2f-test "$user" authenticate || return 1
+  echo "auth required pam_u2f.so $COMMON pinverification=1 userpresence=1" > "$TESTSVC"
+  echo "-> PIN + touch test"
+  pamtester workstation-u2f-test "$user" authenticate || return 1
+}
+
+read -rp "Plug in ONLY YubiKey #1 and press Enter. "
+first="$(enroll -u "$user")"
+read -rp "Swap: plug in ONLY YubiKey #2 and press Enter. "
+second="$(enroll -n)"
+[ -n "$first" ] && [ -n "$second" ] || die "enrollment returned nothing"
+
+new="$(mktemp)"
+trap 'rm -f "$new" "$TESTSVC"' EXIT
+if [ -f "$MAP" ]; then grep -v "^${user}:" "$MAP" > "$new" || true; fi
+printf '%s%s\n' "$first" "$second" >> "$new"
+install -m 0644 -o root -g root "$new" "$MAP"
+
+test_key || die "YubiKey #2 failed, PAM was not changed"
+read -rp "Swap back: plug in ONLY YubiKey #1 and press Enter. "
+test_key || die "YubiKey #1 failed, PAM was not changed"
+
+if [ ! -f /etc/pam.d/polkit-1 ]; then
+  [ -f /usr/lib/pam.d/polkit-1 ] || die "no polkit-1 PAM file found"
+  cp /usr/lib/pam.d/polkit-1 /etc/pam.d/polkit-1
+  touch "$STATE/created-polkit"
+fi
+
+add_line() { # file, line
+  local f="/etc/pam.d/$1" line="$2" tmp
+  [ -f "$f" ] || return 0
+  grep -q '^@include common-auth' "$f" || die "$f has no '@include common-auth'"
+  [ -f "$STATE/$1.orig" ] || cp -a "$f" "$STATE/$1.orig"
+  sed -i "/$MARK\$/d" "$f"
+  tmp="$(mktemp)"
+  awk -v l="$line" '/^@include common-auth/ && !done { print l; done=1 } { print }' "$f" > "$tmp"
+  cat "$tmp" > "$f"; rm -f "$tmp"
+}
+
+add_line sudo "$TOUCH_LINE"
+add_line sudo-i "$TOUCH_LINE"
+add_line polkit-1 "$TOUCH_LINE"
+add_line gdm-password "$PIN_LINE"
+
+# polkit's sandboxed helper cannot see the hidraw device otherwise
+mkdir -p "$(dirname "$OVERRIDE")"
+cat > "$OVERRIDE" <<'EOF'
+[Service]
+PrivateDevices=no
+DevicePolicy=strict
+DeviceAllow=/dev/null rw
+DeviceAllow=char-hidraw rw
+EOF
+
+cat > "$UDEV" <<'EOF'
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="1050/*", RUN+="/usr/bin/loginctl lock-sessions"
+EOF
+reload
+
+cat <<'EOF'
+
+Enabled. Test now, with the root shell still open:
+  1. sudo -k; sudo true            (with and without the key)
+  2. pkexec true                   (polkit dialog)
+  3. pull the key                  (screen locks)
+  4. unlock with password, then with PIN + touch
+Undo: sudo workstation-yubikey-setup --disable
+EOF

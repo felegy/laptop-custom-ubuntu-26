@@ -1,0 +1,189 @@
+# Step-by-step installation (ThinkPad X1 Carbon Gen 7)
+
+> **Status:** the installer (`install.sh`) and the first boot are tested in CI in QEMU (`make test`,
+> `make test-secureboot`) on a loop device. They have **not** been run on the real laptop yet.
+> Items marked ⚠️ are not verified.
+
+The installer **erases the whole target disk**. There is no `dd`-able image: `install.sh`, run from a
+Live USB, partitions the disk, encrypts it and extracts `rootfs.tar.zst`.
+
+## What you need
+
+- 2 × YubiKey 5 (FIDO2), both with a FIDO2 PIN set
+- 1 USB stick for the Ubuntu 26.04 Desktop Live system (at least 8 GB)
+- 1 second USB stick formatted as **ext4 or exFAT** for the installer files (at least 4 GB)
+- Paper and a pen for the recovery key, and offline storage for the LUKS header backup
+- Network (Wi-Fi or USB-C Ethernet) is useful, but not required for the installation
+
+## 1. Preparation on another computer
+
+### 1.1 FIDO2 PIN on the YubiKeys
+
+On each key, one at a time (`ykman` is in the `yubikey-manager` package):
+
+```bash
+ykman fido info                  # "PIN is set" or "PIN is not set"
+ykman fido access change-pin     # sets the PIN if there is none; changes it if there is one
+```
+
+- **Never run `ykman fido reset`**: it deletes all FIDO2 credentials on the key.
+- After **8 wrong attempts** the PIN is locked. The counter is shared by disk unlock and login.
+- Choose a PIN you can type easily at the boot prompt. Use letters and digits only.
+
+### 1.2 Installer files on the second USB stick
+
+After a fresh `make rootfs`, or after downloading the `ubuntu-workstation-rootfs` artifact from the
+GitHub workflow, copy **only these files** from the `output/` directory:
+
+```
+rootfs.tar.zst   install.sh   selftest.sh   packages.manifest   SHA256SUMS
+```
+
+Do **not** copy `test.img` or `recovery.key` to the stick: they are only for testing.
+
+Check the files on the stick:
+
+```bash
+cd /media/$USER/<PENDRIVE>
+sha256sum -c SHA256SUMS          # every line must say OK
+```
+
+### 1.3 Ubuntu 26.04 Live USB
+
+Download the Ubuntu 26.04 Desktop ISO, verify its checksum, and write it to the first USB stick with a
+tool such as Startup Disk Creator or `dd`. This applies to the Ubuntu ISO, not to our image.
+
+## 2. Preparing the laptop
+
+1. **Update the firmware** if the old system is still running: `fwupdmgr refresh && fwupdmgr update`. You can also do this later.
+2. **Leave the company SSD out.** The target is the internal NVMe.
+3. **BIOS (F1 at the Lenovo logo):**
+   - Set UEFI boot (disable CSM/Legacy, if the option exists).
+   - Leave Secure Boot as it is. The system boots without Secure Boot; the signed shim/GRUB chain is installed anyway.
+
+## 3. Booting the Live USB
+
+1. Insert the Live USB, power on the laptop, press **F12** at the Lenovo logo, and choose the USB stick (**UEFI**).
+2. Choose "Try Ubuntu". **Do not install.**
+3. **Set the keyboard to Hungarian** (Settings → Keyboard → Input Sources: Hungarian).
+   This makes the dash in the recovery key appear in the same place as on the boot prompt.
+4. Connect to the network (optional).
+5. Open a terminal (Ctrl+Alt+T).
+
+### 3.1 Tools needed in the Live system ⚠️
+
+`install.sh` checks for these and names any that are missing:
+`sfdisk wipefs blkdiscard cryptsetup mkfs.vfat mkfs.ext4 mkfs.btrfs btrfs tar zstd blkid lsblk findmnt`.
+If something is missing (this needs the network):
+
+```bash
+sudo apt update
+sudo apt install cryptsetup btrfs-progs dosfstools zstd
+```
+
+## 4. Identifying the target disk
+
+```bash
+lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN
+```
+
+The internal NVMe of the X1 Carbon Gen 7 is usually `/dev/nvme0n1`. Check the **size and model**, and
+note the **serial number (SERIAL)**: the installer asks you to type it as confirmation.
+The two USB sticks appear as `sda`/`sdb` with `TRAN` = `usb`. **Do not choose them.**
+
+## 5. Installation
+
+Insert the second USB stick (the file manager mounts it), then:
+
+```bash
+cd /media/$USER/<PENDRIVE>       # the stick's name; "ls /media/$USER/" shows it
+sudo bash ./install.sh /dev/nvme0n1
+```
+
+(exFAT does not support execute permissions, which is why the command uses `bash ./install.sh`.)
+
+What the installer shows and asks:
+
+| # | On screen | What to do |
+|---|---|---|
+| 1 | `Verifying checksum...` | Automatic. On error it stops: copy the files again. |
+| 2 | Disk table, then `EVERYTHING ON /dev/nvme0n1 WILL BE ERASED.` and `Type '<SERIAL>' to continue:` | Type the serial number exactly as shown. If `lsblk` shows no serial, type the disk path instead (e.g. `/dev/nvme0n1`). |
+| 3 | `Hostname:` | Lowercase letters, digits and dashes (e.g. `x1c7`). |
+| 4 | `Username:` | Lowercase user name (e.g. `alice`). |
+| 5 | `== partitioning`, `== encryption`, `== filesystems`, `== extracting root filesystem` | Wait. Extraction takes a few minutes. |
+| 6 | `Set the login password for <user>` → `New password:` / `Retype new password:` | Use a **long** password. It is the login password, the TTY password, and the sudo password when no key is present. |
+| 7 | `Plug in ONLY YubiKey #1 and press Enter.` | Only key #1 must be plugged in. Press Enter. |
+| 8 | `Please enter security token PIN:` | Enter the FIDO2 PIN of key #1. |
+| 9 | The key blinks (`confirm presence`) | Touch the key. It may ask **twice**. ⚠️ |
+| 10 | `Plug in ONLY YubiKey #2 and press Enter.` | Unplug key #1, plug in key #2, press Enter, then enter the PIN and touch. |
+| 11 | `RECOVERY KEY: write it down...` followed by a key of 8-character groups joined by dashes | **Write it on paper**, exactly. |
+| 12 | `Now type the recovery key back...` → `Enter passphrase for /dev/nvme0n1p3:` | Type the key back. The installer repeats until it matches. |
+| 13 | `== initrd and bootloader` | Wait (dracut, grub-install, update-grub). |
+| 14 | `LUKS header backup: .../luks-header-<host>.img` | The header backup is on the USB stick. |
+| 15 | `Installation finished.` | Done. |
+
+If enrolling a key fails (`Enrollment failed...`), check the key and the PIN, then press Enter: the
+installer retries. On an error the installer stops and removes all mounts and mappings. You can then
+run `install.sh` again from the beginning.
+
+### 5.1 After installation, still in the Live system
+
+1. Move `luks-header-<host>.img` from the USB stick to **offline storage**, in a **different place** from
+   the recovery key. Then delete it from the stick.
+2. Shut down and remove both USB sticks.
+
+## 6. First boot
+
+1. **GRUB menu** (3 seconds): the default entry starts.
+2. **Disk unlock:**
+   - With a YubiKey: insert either key, enter the **FIDO2 PIN**, then touch the key.
+   - Without a key: after about **10 seconds** a password prompt appears. Enter the **recovery key**.
+   - The boot prompt uses the Hungarian layout, so the dash is on the Hungarian `-` key. ⚠️ Check this on the first boot.
+3. **GDM:** log in with your user and **password** (the YubiKey login is not set up yet).
+4. **Set up Wi-Fi.** Flatpak apps install by themselves within a few minutes:
+   ```bash
+   journalctl -u firstboot-flatpak -f
+   ```
+
+## 7. YubiKey and GPG setup
+
+1. Open a terminal and **keep a root shell open** for the whole procedure:
+   ```bash
+   sudo -i
+   ```
+2. In a **second** terminal:
+   ```bash
+   sudo workstation-yubikey-setup
+   ```
+   It asks you to insert only key #1, then only key #2. It tests both (touch, then PIN + touch),
+   and changes the PAM configuration only if both tests pass. Then test:
+   ```bash
+   sudo -k; sudo true       # with the key: touch; without the key: password
+   pkexec true              # polkit dialog
+   ```
+   Unplug the key: the screen must lock. Unlock with the password, then with PIN + touch.
+3. Close the root shell only when everything works.
+4. GPG and SSH (as **your own user**, **not** with sudo):
+   ```bash
+   workstation-gpg-setup
+   ```
+   It installs Homebrew and the `~/.Brewfile` packages, configures gpg-agent with SSH support, and
+   imports your public key. Log out and back in at the end.
+   The script needs `PGP_KEY_URL` set to the URL of your public key (see the README).
+5. To switch to the other YubiKey for GPG: `yk-switch`.
+
+## 8. Checklist before you store data on the machine
+
+- [ ] Boot with key #1, with key #2, and with the recovery key (no key)
+- [ ] Login with PIN and with password; sudo with and without the key; `pkexec true`; lock on unplug
+- [ ] A wrong or empty PIN in GDM does not use up FIDO2 attempts unexpectedly ⚠️ (check with `ykman fido info`)
+- [ ] The keyring does not ask for a password (Brave, VS Code)
+- [ ] `gpg --card-status` and `ssh-add -L` (RSA and PIV 9A ecdsa) with both keys
+- [ ] Sound, microphone, Wi-Fi, Bluetooth, suspend/resume
+- [ ] `sudo workstation-snapshot manual` and a `workstation-rollback` test
+- [ ] No `snap`; `swapon --show` shows zram
+- [ ] TTY (Ctrl+Alt+F3): Hungarian layout, password login
+
+## If something goes wrong
+
+See the "Recovery" section of the [README](../README.md): PAM errors, lock-out, a broken update, a lost YubiKey.

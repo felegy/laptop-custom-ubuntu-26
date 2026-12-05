@@ -1,0 +1,99 @@
+#!/bin/bash
+# Homebrew + GnuPG on the YubiKey (GPG and SSH). Run as your own user.
+set -euo pipefail
+
+# Required: URL of your own public OpenPGP key, e.g.
+#   PGP_KEY_URL=https://example.org/me.asc workstation-gpg-setup
+PGP_KEY_URL="${PGP_KEY_URL:?set PGP_KEY_URL to the URL of your public OpenPGP key}"
+BREW=/home/linuxbrew/.linuxbrew/bin/brew
+BREWFILE="$HOME/.Brewfile"
+
+[ "$(id -u)" -ne 0 ] || { echo "do not run as root" >&2; exit 1; }
+
+# write stdin to $1, keeping a backup of a differing existing file
+put() {
+  local dst="$1" tmp; tmp="$(mktemp)"; cat > "$tmp"
+  mkdir -p "$(dirname "$dst")"
+  if [ -f "$dst" ] && ! cmp -s "$tmp" "$dst"; then cp -a "$dst" "$dst.bak.$(date +%s)"; fi
+  cat "$tmp" > "$dst"; rm -f "$tmp"
+}
+
+if [ ! -x "$BREW" ]; then
+  sudo -v
+  installer="$(mktemp)"
+  curl -fsSL -o "$installer" https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh
+  NONINTERACTIVE=1 bash "$installer"
+  rm -f "$installer"
+fi
+eval "$("$BREW" shellenv)"
+
+[ -f "$BREWFILE" ] || cp /usr/local/share/workstation/Brewfile "$BREWFILE"
+brew bundle --file="$BREWFILE"
+
+mkdir -p "$HOME/.gnupg"
+chmod 700 "$HOME/.gnupg"
+put "$HOME/.gnupg/scdaemon.conf" <<'EOF'
+disable-ccid
+pcsc-driver /usr/lib/x86_64-linux-gnu/libpcsclite.so.1
+EOF
+put "$HOME/.gnupg/gpg-agent.conf" <<'EOF'
+enable-ssh-support
+pinentry-program /usr/bin/pinentry-gnome3
+default-cache-ttl 600
+max-cache-ttl 7200
+EOF
+
+# exactly one agent: the brew one
+systemctl --user mask gpg-agent.socket gpg-agent-ssh.socket gpg-agent-extra.socket \
+  gpg-agent-browser.socket gcr-ssh-agent.socket gcr-ssh-agent.service
+
+put "$HOME/.config/systemd/user/gpg-agent-brew.service" <<EOF
+[Unit]
+Description=gpg-agent (Homebrew) with SSH support
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=$(brew --prefix)/bin/gpgconf --launch gpg-agent
+ExecStop=$(brew --prefix)/bin/gpgconf --kill gpg-agent
+
+[Install]
+WantedBy=default.target
+EOF
+put "$HOME/.config/environment.d/20-ssh-agent.conf" <<'EOF'
+SSH_AUTH_SOCK=${XDG_RUNTIME_DIR}/gnupg/S.gpg-agent.ssh
+EOF
+
+systemctl --user daemon-reload
+systemctl --user stop gpg-agent.service gcr-ssh-agent.service 2>/dev/null || true
+gpgconf --kill all || true
+systemctl --user enable gpg-agent-brew.service
+systemctl --user restart gpg-agent-brew.service
+export SSH_AUTH_SOCK; SSH_AUTH_SOCK="$(gpgconf --list-dirs agent-ssh-socket)"
+
+curl -fsSL "$PGP_KEY_URL" | gpg --import
+
+if command -v flatpak >/dev/null && flatpak info com.visualstudio.code >/dev/null 2>&1; then
+  flatpak override --user --socket=ssh-auth --filesystem=xdg-run/gnupg com.visualstudio.code
+fi
+
+read -rp "Plug in your YubiKey and press Enter. "
+gpg --card-status
+echo
+echo "SSH keys offered by the agent:"
+keys="$(ssh-add -L || true)"
+echo "$keys"
+
+if ! grep -q '^ecdsa-sha2-nistp256 ' <<<"$keys"; then
+  cat <<'EOF'
+
+NOTE: the PIV 9A (ecdsa-sha2-nistp256) key is not listed. Nothing was guessed or changed.
+Find its keygrip with:
+  gpg-connect-agent "scd serialno --all" "scd learn --force" /bye
+and add the keygrip of PIV.9A to ~/.gnupg/sshcontrol.
+EOF
+fi
+
+echo
+echo "Compare the fingerprint with an independent source before marking the key as trusted."
+echo "Log out and back in so graphical applications see the new SSH_AUTH_SOCK."

@@ -1,0 +1,20 @@
+#!/bin/bash
+# Read-only snapshot of the root subvolume. Keeps the newest $KEEP.
+set -euo pipefail
+KEEP=5
+MIN_AGE=600   # one apt run calls dpkg several times
+
+label="${1:-manual}"
+[ "$(findmnt -no FSTYPE /)" = btrfs ] || exit 0
+mountpoint -q /.snapshots || exit 0
+
+stamp=/run/workstation-snapshot.stamp
+if [ "$label" = apt ] && [ -f "$stamp" ] && [ $(( $(date +%s) - $(stat -c %Y "$stamp") )) -lt "$MIN_AGE" ]; then
+  exit 0
+fi
+
+btrfs subvolume snapshot -r / "/.snapshots/$(date +%Y%m%d-%H%M%S)-${label}" >/dev/null
+touch "$stamp"
+
+find /.snapshots -mindepth 1 -maxdepth 1 -type d -name "*-${label}" | sort -r | tail -n +$((KEEP + 1)) \
+  | while read -r old; do btrfs subvolume delete "$old" >/dev/null; done

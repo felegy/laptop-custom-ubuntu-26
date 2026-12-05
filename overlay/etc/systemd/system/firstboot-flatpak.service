@@ -1,0 +1,9 @@
+[Unit]
+Description=Add Flathub and install the default Flatpak applications
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=!/var/lib/workstation/flatpak.done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/firstboot-flatpak
