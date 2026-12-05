@@ -1,188 +1,189 @@
-# Telepítés lépésről lépésre (ThinkPad X1 Carbon Gen 7)
+# Step-by-step installation (ThinkPad X1 Carbon Gen 7)
 
-> **Állapot:** a telepítő (`install.sh`) és az első boot virtuális gépen még **nem futott le**
-> (`make test`). Az első éles telepítés előtt futtasd le a GitHub workflow-t vagy a `make test`-et.
-> A ⚠️ jelű pontok ellenőrizetlenek.
+> **Status:** the installer (`install.sh`) and the first boot are tested in CI in QEMU (`make test`,
+> `make test-secureboot`) on a loop device. They have **not** been run on the real laptop yet.
+> Items marked ⚠️ are not verified.
 
-A telepítő a **teljes céllemezt törli**. Nincs `dd`-zhető lemezkép: a Live USB-ről futó
-`install.sh` particionál, titkosít és kicsomagolja a `rootfs.tar.zst`-t.
+The installer **erases the whole target disk**. There is no `dd`-able image: `install.sh`, run from a
+Live USB, partitions the disk, encrypts it and extracts `rootfs.tar.zst`.
 
-## Amire szükséged lesz
+## What you need
 
-- 2 db YubiKey 5 (FIDO2), mindkettőn beállított FIDO2 PIN-nel
-- 1 pendrive az Ubuntu 26.04 Desktop Live rendszerhez (min. 8 GB)
-- 1 második pendrive **ext4 vagy exFAT** fájlrendszerrel a telepítő fájloknak (min. 4 GB)
-- papír és toll a recovery key-hez, valamint egy offline tároló a LUKS fejléc mentéséhez
-- lehetőleg hálózat (Wi-Fi vagy USB-C Ethernet), de a telepítéshez nem kötelező
+- 2 × YubiKey 5 (FIDO2), both with a FIDO2 PIN set
+- 1 USB stick for the Ubuntu 26.04 Desktop Live system (at least 8 GB)
+- 1 second USB stick formatted as **ext4 or exFAT** for the installer files (at least 4 GB)
+- Paper and a pen for the recovery key, and offline storage for the LUKS header backup
+- Network (Wi-Fi or USB-C Ethernet) is useful, but not required for the installation
 
-## 1. Előkészítés egy másik gépen
+## 1. Preparation on another computer
 
-### 1.1 YubiKey-ek FIDO2 PIN-je
+### 1.1 FIDO2 PIN on the YubiKeys
 
-Mindkét kulcson, egyenként (a `ykman` a `yubikey-manager` csomagban van):
+On each key, one at a time (`ykman` is in the `yubikey-manager` package):
 
 ```bash
-ykman fido info                  # "PIN is set" vagy "PIN is not set"
-ykman fido access change-pin     # ha nincs PIN: beállítja; ha van: módosítja
+ykman fido info                  # "PIN is set" or "PIN is not set"
+ykman fido access change-pin     # sets the PIN if there is none; changes it if there is one
 ```
 
-- **Soha ne futtass `ykman fido reset`-et**: a kulcs összes FIDO2 hitelesítő adatát törli.
-- A PIN számláló **8 hibás** próbálkozás után letilt, és ez a számláló közös a lemezfeloldás és a login között.
-- Válassz olyan PIN-t, amit a boot prompton gond nélkül begépelsz. A kiosztás magyar, de csak betűk és számok legyenek benne, ékezet nélkül.
+- **Never run `ykman fido reset`**: it deletes all FIDO2 credentials on the key.
+- After **8 wrong attempts** the PIN is locked. The counter is shared by disk unlock and login.
+- Choose a PIN you can type easily at the boot prompt. Use letters and digits only.
 
-### 1.2 Telepítő fájlok a második pendrive-ra
+### 1.2 Installer files on the second USB stick
 
-Egy friss `make rootfs` (vagy a GitHub workflow „ubuntu-workstation-rootfs” artifactja) után másold
-az `output/` mappából **csak ezeket**:
+After a fresh `make rootfs`, or after downloading the `ubuntu-workstation-rootfs` artifact from the
+GitHub workflow, copy **only these files** from the `output/` directory:
 
 ```
 rootfs.tar.zst   install.sh   selftest.sh   packages.manifest   SHA256SUMS
 ```
 
-A `test.img` és a `recovery.key` **ne** kerüljön a pendrive-ra: ezek csak a teszthez kellenek.
+Do **not** copy `test.img` or `recovery.key` to the stick: they are only for testing.
 
-Ellenőrzés a pendrive-on:
+Check the files on the stick:
 
 ```bash
 cd /media/$USER/<PENDRIVE>
-sha256sum -c SHA256SUMS          # minden sor: OK
+sha256sum -c SHA256SUMS          # every line must say OK
 ```
 
 ### 1.3 Ubuntu 26.04 Live USB
 
-Töltsd le az Ubuntu 26.04 Desktop ISO-t, ellenőrizd a checksumját, és írd fel az első
-pendrive-ra (például a Startup Disk Creator vagy a `dd` segítségével, ez az ISO-ra vonatkozik, nem a mi image-ünkre).
+Download the Ubuntu 26.04 Desktop ISO, verify its checksum, and write it to the first USB stick with a
+tool such as Startup Disk Creator or `dd`. This applies to the Ubuntu ISO, not to our image.
 
-## 2. A laptop előkészítése
+## 2. Preparing the laptop
 
-1. **Firmware frissítése:** ha még a régi rendszer fut, `fwupdmgr refresh && fwupdmgr update`. Később is megteheted.
-2. **A céges SSD maradjon kiszerelve**, a cél a saját NVMe.
-3. **BIOS (F1 a Lenovo logónál):**
-   - UEFI boot legyen beállítva (CSM/Legacy kikapcsolva, ha van ilyen opció).
-   - A Secure Boot állapota maradjon, ahogy van. A rendszer Secure Boot nélkül is indul, az aláírt shim/GRUB lánc ettől még telepítve lesz.
+1. **Update the firmware** if the old system is still running: `fwupdmgr refresh && fwupdmgr update`. You can also do this later.
+2. **Leave the company SSD out.** The target is the internal NVMe.
+3. **BIOS (F1 at the Lenovo logo):**
+   - Set UEFI boot (disable CSM/Legacy, if the option exists).
+   - Leave Secure Boot as it is. The system boots without Secure Boot; the signed shim/GRUB chain is installed anyway.
 
-## 3. Bootolás a Live USB-ről
+## 3. Booting the Live USB
 
-1. Dugd be a Live USB-t, kapcsold be a gépet, a Lenovo logónál nyomd az **F12**-t, és válaszd az USB-t (**UEFI**).
-2. Válaszd a „Try Ubuntu” lehetőséget, **ne telepíts**.
-3. **Állítsd a billentyűzetet magyarra** (Settings → Keyboard → Input Sources: Hungarian).
-   A recovery key visszagépelésénél a `-` helye így ugyanaz lesz, mint a boot prompton.
-4. Csatlakozz a hálózathoz (opcionális).
-5. Nyiss egy terminált (Ctrl+Alt+T).
+1. Insert the Live USB, power on the laptop, press **F12** at the Lenovo logo, and choose the USB stick (**UEFI**).
+2. Choose "Try Ubuntu". **Do not install.**
+3. **Set the keyboard to Hungarian** (Settings → Keyboard → Input Sources: Hungarian).
+   This makes the dash in the recovery key appear in the same place as on the boot prompt.
+4. Connect to the network (optional).
+5. Open a terminal (Ctrl+Alt+T).
 
-### 3.1 Szükséges eszközök a Live rendszerben ⚠️
+### 3.1 Tools needed in the Live system ⚠️
 
-Az `install.sh` ellenőrzi ezeket, és név szerint jelzi, ha valamelyik hiányzik:
+`install.sh` checks for these and names any that are missing:
 `sfdisk wipefs blkdiscard cryptsetup mkfs.vfat mkfs.ext4 mkfs.btrfs btrfs tar zstd blkid lsblk findmnt`.
-Ha valami hiányzik (hálózat kell hozzá):
+If something is missing (this needs the network):
 
 ```bash
 sudo apt update
 sudo apt install cryptsetup btrfs-progs dosfstools zstd
 ```
 
-## 4. A céllemez azonosítása
+## 4. Identifying the target disk
 
 ```bash
 lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN
 ```
 
-Az X1 Carbon Gen 7 belső NVMe-je általában `/dev/nvme0n1`. Ellenőrizd a **méretet és a modellt**,
-és jegyezd meg a **sorozatszámot (SERIAL)**: a telepítő ezt kéri vissza megerősítésként.
-A két pendrive `sda`/`sdb` néven, `usb` TRAN értékkel látszik. Ezeket **ne** válaszd.
+The internal NVMe of the X1 Carbon Gen 7 is usually `/dev/nvme0n1`. Check the **size and model**, and
+note the **serial number (SERIAL)**: the installer asks you to type it as confirmation.
+The two USB sticks appear as `sda`/`sdb` with `TRAN` = `usb`. **Do not choose them.**
 
-## 5. Telepítés
+## 5. Installation
 
-Dugd be a második pendrive-ot (a fájlkezelő felcsatolja), majd:
+Insert the second USB stick (the file manager mounts it), then:
 
 ```bash
-cd /media/ubuntu/<PENDRIVE>      # a pendrive neve; ls /media/ubuntu/ megmutatja
+cd /media/$USER/<PENDRIVE>       # the stick's name; "ls /media/$USER/" shows it
 sudo bash ./install.sh /dev/nvme0n1
 ```
 
-(exFAT-on nincs futtatási jog, ezért kell a `bash ./install.sh` forma.)
+(exFAT does not support execute permissions, which is why the command uses `bash ./install.sh`.)
 
-A telepítő lépései és amit kér:
+What the installer shows and asks:
 
-| # | A képernyőn | Teendő |
+| # | On screen | What to do |
 |---|---|---|
-| 1 | `Verifying checksum...` | automatikus; hiba esetén megáll, ilyenkor másold újra a fájlokat |
-| 2 | lemez táblázat, majd `EVERYTHING ON /dev/nvme0n1 WILL BE ERASED.` és `Type '<SERIAL>' to continue:` | gépeld be a sorozatszámot pontosan, ahogy kiírja |
-| 3 | `Hostname:` | kisbetű, szám, kötőjel (pl. `x1c7`) |
-| 4 | `Username:` | kisbetűs felhasználónév (pl. `felegy`) |
-| 5 | `== partitioning`, `== encryption`, `== filesystems`, `== extracting root filesystem` | várj; a kicsomagolás néhány percig tart |
-| 6 | `Set the login password for <user>` → `New password:` / `Retype new password:` | **hosszú** jelszó: ez a login, a TTY és a YubiKey nélküli sudo jelszava |
-| 7 | `Plug in ONLY YubiKey #1 and press Enter.` | csak az 1. kulcs legyen bedugva, Enter |
-| 8 | `Please enter security token PIN:` | az 1. kulcs FIDO2 PIN-je |
-| 9 | a kulcs villog (`confirm presence`) | érintsd meg; előfordulhat, hogy **kétszer** kéri ⚠️ |
-| 10 | `Plug in ONLY YubiKey #2 and press Enter.` | húzd ki az 1.-t, dugd be a 2.-at, Enter, majd PIN és érintés |
-| 11 | `RECOVERY KEY: write it down...`, utána egy 8×8 karakteres, kötőjeles kulcs | **írd le papírra**, karakterre pontosan |
-| 12 | `Now type the recovery key back...` → `Enter passphrase for /dev/nvme0n1p3:` | gépeld vissza; addig kéri, amíg nem egyezik |
-| 13 | `== initrd and bootloader` | várj (dracut, grub-install, update-grub) |
-| 14 | `LUKS header backup: .../luks-header-<host>.img` | a fejléc mentése a pendrive-ra került |
-| 15 | `Installation finished.` | kész |
+| 1 | `Verifying checksum...` | Automatic. On error it stops: copy the files again. |
+| 2 | Disk table, then `EVERYTHING ON /dev/nvme0n1 WILL BE ERASED.` and `Type '<SERIAL>' to continue:` | Type the serial number exactly as shown. If `lsblk` shows no serial, type the disk path instead (e.g. `/dev/nvme0n1`). |
+| 3 | `Hostname:` | Lowercase letters, digits and dashes (e.g. `x1c7`). |
+| 4 | `Username:` | Lowercase user name (e.g. `alice`). |
+| 5 | `== partitioning`, `== encryption`, `== filesystems`, `== extracting root filesystem` | Wait. Extraction takes a few minutes. |
+| 6 | `Set the login password for <user>` → `New password:` / `Retype new password:` | Use a **long** password. It is the login password, the TTY password, and the sudo password when no key is present. |
+| 7 | `Plug in ONLY YubiKey #1 and press Enter.` | Only key #1 must be plugged in. Press Enter. |
+| 8 | `Please enter security token PIN:` | Enter the FIDO2 PIN of key #1. |
+| 9 | The key blinks (`confirm presence`) | Touch the key. It may ask **twice**. ⚠️ |
+| 10 | `Plug in ONLY YubiKey #2 and press Enter.` | Unplug key #1, plug in key #2, press Enter, then enter the PIN and touch. |
+| 11 | `RECOVERY KEY: write it down...` followed by a key of 8-character groups joined by dashes | **Write it on paper**, exactly. |
+| 12 | `Now type the recovery key back...` → `Enter passphrase for /dev/nvme0n1p3:` | Type the key back. The installer repeats until it matches. |
+| 13 | `== initrd and bootloader` | Wait (dracut, grub-install, update-grub). |
+| 14 | `LUKS header backup: .../luks-header-<host>.img` | The header backup is on the USB stick. |
+| 15 | `Installation finished.` | Done. |
 
-Ha egy kulcs felvétele nem sikerül (`Enrollment failed...`), ellenőrizd a kulcsot és a PIN-t, majd
-Enter: a telepítő újrapróbálja. Hiba esetén a telepítő leállítja a folyamatot, és lebont minden csatolást
-és mappinget. Ilyenkor a teljes `install.sh` nyugodtan újraindítható.
+If enrolling a key fails (`Enrollment failed...`), check the key and the PIN, then press Enter: the
+installer retries. On an error the installer stops and removes all mounts and mappings. You can then
+run `install.sh` again from the beginning.
 
-### 5.1 Telepítés után, még a Live rendszerben
+### 5.1 After installation, still in the Live system
 
-1. A pendrive-on lévő `luks-header-<host>.img` fájlt vidd **offline tárolóra**, a recovery key-től
-   **külön helyre**, majd töröld a pendrive-ról.
-2. Állítsd le a gépet, és húzd ki mindkét pendrive-ot.
+1. Move `luks-header-<host>.img` from the USB stick to **offline storage**, in a **different place** from
+   the recovery key. Then delete it from the stick.
+2. Shut down and remove both USB sticks.
 
-## 6. Első boot
+## 6. First boot
 
-1. **GRUB menü** (3 mp): az alapértelmezett bejegyzés indul.
-2. **Lemezfeloldás:**
-   - YubiKey-jel: dugd be bármelyik kulcsot, add meg a **FIDO2 PIN**-t, majd érintsd meg a kulcsot.
-   - Kulcs nélkül kb. **10 mp** után jelszómező jelenik meg: írd be a **recovery key**-t.
-   - A boot prompt kiosztása magyar; a recovery key kötőjele a magyar `-` billentyű. ⚠️ Ezt az első bootnál ellenőrizd.
-3. **GDM:** lépj be a felhasználóval és **jelszóval** (a YubiKey login még nincs beállítva).
-4. **Wi-Fi beállítása.** Az alkalmazások (Flatpak) pár percen belül maguktól települnek:
+1. **GRUB menu** (3 seconds): the default entry starts.
+2. **Disk unlock:**
+   - With a YubiKey: insert either key, enter the **FIDO2 PIN**, then touch the key.
+   - Without a key: after about **10 seconds** a password prompt appears. Enter the **recovery key**.
+   - The boot prompt uses the Hungarian layout, so the dash is on the Hungarian `-` key. ⚠️ Check this on the first boot.
+3. **GDM:** log in with your user and **password** (the YubiKey login is not set up yet).
+4. **Set up Wi-Fi.** Flatpak apps install by themselves within a few minutes:
    ```bash
    journalctl -u firstboot-flatpak -f
    ```
 
-## 7. YubiKey és GPG beállítása
+## 7. YubiKey and GPG setup
 
-1. Nyiss egy terminált, és **tarts nyitva egy root shellt** a teljes lépés alatt:
+1. Open a terminal and **keep a root shell open** for the whole procedure:
    ```bash
    sudo -i
    ```
-2. Egy **másik** terminálban:
+2. In a **second** terminal:
    ```bash
    sudo workstation-yubikey-setup
    ```
-   Kéri, hogy csak az 1. kulcsot dugd be, majd csak a 2.-at. Mindkettőt teszteli (érintés, majd PIN + érintés),
-   és csak siker esetén módosítja a PAM-ot. Utána teszteld:
+   It asks you to insert only key #1, then only key #2. It tests both (touch, then PIN + touch),
+   and changes the PAM configuration only if both tests pass. Then test:
    ```bash
-   sudo -k; sudo true       # kulccsal: érintés; kulcs nélkül: jelszó
-   pkexec true              # polkit ablak
+   sudo -k; sudo true       # with the key: touch; without the key: password
+   pkexec true              # polkit dialog
    ```
-   Húzd ki a kulcsot: a képernyőnek le kell zárulnia. Oldd fel jelszóval, majd PIN + érintéssel is.
-3. Csak ha minden működik, zárd be a root shellt.
-4. GPG és SSH (a saját felhasználóddal, **nem** sudo-val):
+   Unplug the key: the screen must lock. Unlock with the password, then with PIN + touch.
+3. Close the root shell only when everything works.
+4. GPG and SSH (as **your own user**, **not** with sudo):
    ```bash
    workstation-gpg-setup
    ```
-   Ez telepíti a Homebrew-t és a `~/.Brewfile` tartalmát, beállítja a gpg-agentet SSH támogatással, és importálja a publikus kulcsot.
-   A végén jelentkezz ki és be.
-5. Ha a másik YubiKey-re váltasz GPG alatt: `yk-switch`.
+   It installs Homebrew and the `~/.Brewfile` packages, configures gpg-agent with SSH support, and
+   imports your public key. Log out and back in at the end.
+   The script needs `PGP_KEY_URL` set to the URL of your public key (see the README).
+5. To switch to the other YubiKey for GPG: `yk-switch`.
 
-## 8. Ellenőrzőlista, mielőtt adat kerül a gépre
+## 8. Checklist before you store data on the machine
 
-- [ ] boot az 1. YubiKey-jel, a 2. YubiKey-jel, és recovery key-jel (kulcs nélkül)
-- [ ] login PIN-nel és jelszóval; sudo kulccsal és nélküle; `pkexec true`; zárolás kihúzáskor
-- [ ] egy üres vagy hibás PIN a GDM-ben nem fogyaszt váratlanul FIDO2 próbálkozást ⚠️ (`ykman fido info`)
-- [ ] a keyring nem kér jelszót (Brave, VS Code)
-- [ ] `gpg --card-status`, `ssh-add -L` (RSA és PIV 9A ecdsa), mindkét kulccsal
-- [ ] hang, mikrofon, Wi-Fi, Bluetooth, suspend/resume
-- [ ] `sudo workstation-snapshot manual` és egy `workstation-rollback` próba
-- [ ] `snap` nincs, `swapon --show` zramot mutat
-- [ ] TTY (Ctrl+Alt+F3): magyar kiosztás, belépés jelszóval
+- [ ] Boot with key #1, with key #2, and with the recovery key (no key)
+- [ ] Login with PIN and with password; sudo with and without the key; `pkexec true`; lock on unplug
+- [ ] A wrong or empty PIN in GDM does not use up FIDO2 attempts unexpectedly ⚠️ (check with `ykman fido info`)
+- [ ] The keyring does not ask for a password (Brave, VS Code)
+- [ ] `gpg --card-status` and `ssh-add -L` (RSA and PIV 9A ecdsa) with both keys
+- [ ] Sound, microphone, Wi-Fi, Bluetooth, suspend/resume
+- [ ] `sudo workstation-snapshot manual` and a `workstation-rollback` test
+- [ ] No `snap`; `swapon --show` shows zram
+- [ ] TTY (Ctrl+Alt+F3): Hungarian layout, password login
 
-## Ha valami elromlik
+## If something goes wrong
 
-Lásd a README „Helyreállítás” részét: PAM hiba, kizárás, elrontott frissítés, elveszett YubiKey.
+See the "Recovery" section of the [README](../README.md): PAM errors, lock-out, a broken update, a lost YubiKey.

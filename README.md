@@ -1,88 +1,99 @@
-# Snap-mentes Ubuntu 26.04 GNOME workstation (ThinkPad X1 Carbon Gen 7)
+# Snap-free Ubuntu 26.04 GNOME workstation (ThinkPad X1 Carbon Gen 7)
 
-Reprodukálható minimal alap (Dockerfile + [yip](https://github.com/mudler/yip)), LUKS2 + btrfs,
-YubiKey 5 a lemezfeloldáshoz, loginhoz, sudóhoz, GPG-hez és SSH-hoz.
+A reproducible minimal base image (Dockerfile + [yip](https://github.com/mudler/yip)) with
+LUKS2 + btrfs, and YubiKey 5 for disk unlock, login, sudo, GPG and SSH.
 
-> **Állapot:** a projekt még nem futott végig valódi buildben és bootban. Csak szintaxis-ellenőrzésen esett át.
+> **Status:** the image builds, and the installer runs and boots in QEMU (with and without
+> Secure Boot) in CI, on a loop device. Hardware-specific parts are not verified yet: YubiKey/FIDO2
+> unlock and login, the Hungarian keymap on the plymouth prompt, PAM/GDM/sudo/polkit with a
+> YubiKey, and GPG/SSH. See [docs/TELEPITES.md](docs/TELEPITES.md) for the checklist.
 
-## Döntések
+## Design decisions
 
-| Téma | Választás |
+| Topic | Choice |
 |---|---|
-| Rendszer | mutable Ubuntu 26.04, nincs snapd |
-| Lemez | ESP 1 GiB, `/boot` 2 GiB ext4, LUKS2 → btrfs (`@ @home @log @flatpak @snapshots`) |
-| LUKS | 2 × YubiKey FIDO2 (PIN + érintés) + recovery key |
-| Login / képernyőzár | YubiKey PIN + érintés, nélküle jelszó |
-| sudo / polkit | érintés, nélküle jelszó |
-| Kihúzás | képernyőzár |
-| Keyring | üres jelszavú, a LUKS védi |
-| Appok | Flatpak (rendszerszintű), CLI brew-ból |
-| Konténer | rootless podman |
-| Secure Boot | a gépen kikapcsolva; aláírt boot lánc telepítve |
-| Frissítés | automatikus, csak security; apt előtt btrfs snapshot |
+| System | Mutable Ubuntu 26.04, no snapd |
+| Disk | ESP 1 GiB, `/boot` 2 GiB ext4, LUKS2 → btrfs (`@ @home @log @flatpak @snapshots`) |
+| LUKS | 2 × YubiKey FIDO2 (PIN + touch) + recovery key |
+| Login / screen lock | YubiKey PIN + touch; password without a key |
+| sudo / polkit | Touch; password without a key |
+| Unplug | Screen lock |
+| Keyring | Empty password; LUKS protects the disk |
+| Apps | Flatpak (system-wide), CLI tools from Homebrew |
+| Containers | Rootless podman |
+| Secure Boot | Disabled on the target machine and cannot be changed there; the signed shim/GRUB chain is installed anyway |
+| Updates | Automatic, security only; btrfs snapshot before each apt run |
 
 ## Build (Linux + Docker)
 
 ```bash
-make check            # shell szintaxis (shellcheck, ha van)
-make check-packages   # minden csomagnév létezik-e a 26.04-ben
+make check            # shell syntax (shellcheck, if installed)
+make check-packages   # check that every package name exists in 26.04
 make image            # image + verify-rootfs
 make rootfs           # output/: rootfs.tar.zst, SHA256SUMS, packages.manifest, install.sh
-make test             # telepítés virtuális lemezre + QEMU boot (sudo, KVM ajánlott)
-make test-secureboot  # a make test után
+make test             # install onto a virtual disk + QEMU boot (sudo, KVM recommended)
+make test-secureboot  # run after make test
 ```
 
-A `make test` privilegizált konténert futtat loop és device-mapper eszközökkel. Ugyanazt az
-`install.sh`-t használja, mint a valódi telepítés, `--test` módban (YubiKey nélkül).
+`make test` runs a privileged container with loop and device-mapper devices. It uses the same
+`install.sh` as the real installation, in `--test` mode (no YubiKey).
 
-Reprodukálhatóság: rögzítsd a base image digestet:
-`make image BASE_IMAGE=ubuntu@sha256:...`. A yip verziója és checksumja a `Dockerfile`-ban rögzített.
-Az apt csomagverziók a build idejétől függnek (lásd `output/packages.manifest`).
+Reproducibility: pin the base image digest with
+`make image BASE_IMAGE=ubuntu@sha256:...`. The yip version and checksum are pinned in the `Dockerfile`.
+apt package versions depend on the build date (see `output/packages.manifest`).
 
-## Telepítés
+## CI
 
-Részletes, lépésenkénti leírás: [docs/TELEPITES.md](docs/TELEPITES.md).
+`.github/workflows/build-test.yml` runs the full pipeline on a GitHub-hosted runner. It is started
+manually (`workflow_dispatch`). It runs `check`, `check-packages`, `image`, `rootfs`, `test` and
+`test-secureboot`. Metadata is always uploaded. The installable output is uploaded only when the
+`upload_rootfs` input is set. `test.img` and `recovery.key` are never uploaded.
 
-Előkészület:
-- a két YubiKey-en legyen beállítva a **FIDO2 PIN** (`ykman fido access change-pin`; ne futtass `fido reset`-et),
-- a céges SSD maradjon kivéve, a cél a saját NVMe,
-- BIOS/firmware frissítés, ha lehetséges (`fwupdmgr` később is futtatható).
+## Installation
 
-1. Másold az `output/` tartalmát (a `test.img` és `recovery.key` nélkül) egy második, **ext4 vagy exFAT** pendrive-ra.
-2. Bootolj Ubuntu 26.04 Live USB-ről (UEFI, F12), kösd hálózatra nem kötelező.
-3. `lsblk -o NAME,SIZE,MODEL,SERIAL` a céllemez azonosításához.
-4. `sudo bash ./install.sh /dev/nvme0n1`
+Detailed step-by-step guide: [docs/TELEPITES.md](docs/TELEPITES.md).
 
-A telepítő bekéri a lemez sorozatszámát megerősítésként, a hostname-et, a felhasználót, a jelszót,
-a két YubiKey-t, majd kiírja a recovery key-t és visszakéri. A `luks-header-<host>.img` a pendrive-ra
-kerül: vidd offline tárolóra a recovery key-jel együtt (de ne ugyanoda).
+Preparation:
+- Set a **FIDO2 PIN** on both YubiKeys (`ykman fido access change-pin`; never run `fido reset`).
+- Leave the company SSD out; the target is the internal NVMe.
+- Update BIOS/firmware if possible (`fwupdmgr` can also be run later).
 
-`dd` / `bmaptool` és partíció-növelés nem kell: a telepítő a teljes lemezt particionálja.
+1. Copy the contents of `output/` (without `test.img` and `recovery.key`) to a second USB stick formatted as **ext4 or exFAT**.
+2. Boot the Ubuntu 26.04 Live USB (UEFI, F12). A network connection is optional.
+3. Identify the target disk with `lsblk -o NAME,SIZE,MODEL,SERIAL`.
+4. Run `sudo bash ./install.sh /dev/nvme0n1`.
 
-## Első boot
+The installer asks for the disk serial number as confirmation, then the hostname, the user name and the
+password. It enrolls both YubiKeys, prints the recovery key and asks you to type it back. The
+`luks-header-<host>.img` file is written to the USB stick: move it to offline storage together with the
+recovery key, but not to the same place.
 
-1. LUKS: FIDO2 PIN, majd érintés. Kulcs nélkül kb. 10 mp után jelszómező: recovery key.
-   A recovery key kötőjeles; a boot prompt billentyűkiosztását ellenőrizd (magyar kiosztás a cél,
-   amerikai kiosztásnál a `-` a magyar `ü` billentyűn van).
-2. Belépés jelszóval, Wi-Fi beállítás. A Flatpak appok pár percen belül települnek:
+`dd`, `bmaptool` and manual partition resizing are not needed: the installer partitions the whole disk.
+
+## First boot
+
+1. LUKS: FIDO2 PIN, then touch. Without a key, after about 10 seconds a password prompt appears: enter the recovery key.
+   The recovery key contains dashes. Check the keyboard layout of the boot prompt: the Hungarian layout is the target.
+   On a US layout the dash is on the Hungarian `ü` key.
+2. Log in with the password and set up Wi-Fi. Flatpak apps install within a few minutes:
    `journalctl -u firstboot-flatpak -f`
-3. `sudo workstation-yubikey-setup` (közben tarts nyitva egy `sudo -i` shellt)
-4. `workstation-gpg-setup`, majd ki- és bejelentkezés
-5. YubiKey csere GPG alatt: `yk-switch`
+3. `sudo workstation-yubikey-setup` (keep a `sudo -i` shell open while you do this).
+4. `PGP_KEY_URL=<URL of your public OpenPGP key> workstation-gpg-setup`, then log out and back in.
+5. To switch YubiKeys for GPG: `yk-switch`.
 
-### Ellenőrzőlista, mielőtt adat kerül a gépre
+### Checklist before you store data on the machine
 
-- [ ] boot mindkét YubiKey-jel és recovery key-jel
-- [ ] login PIN-nel és jelszóval; sudo kulccsal és nélküle; `pkexec true`; zárolás kihúzáskor
-- [ ] a keyring nem kér jelszót (Brave, VS Code)
-- [ ] `gpg --card-status`, `ssh-add -L` (RSA és PIV 9A ecdsa), mindkét kulccsal
-- [ ] hang, mikrofon, Wi-Fi, Bluetooth, suspend/resume
-- [ ] `sudo workstation-snapshot manual` és egy `workstation-rollback` próba
-- [ ] `snap` nincs, `swapon --show` zramot mutat
+- [ ] Boot with both YubiKeys and with the recovery key
+- [ ] Login with PIN and with password; sudo with and without the key; `pkexec true`; lock on unplug
+- [ ] The keyring does not ask for a password (Brave, VS Code)
+- [ ] `gpg --card-status` and `ssh-add -L` (RSA and PIV 9A ecdsa) with both keys
+- [ ] Sound, microphone, Wi-Fi, Bluetooth, suspend/resume
+- [ ] `sudo workstation-snapshot manual` and a `workstation-rollback` test
+- [ ] No `snap`; `swapon --show` shows zram
 
 ## VS Code (Flatpak)
 
-Az integrált terminál a hoston fusson (`settings.json`):
+Run the integrated terminal on the host (`settings.json`):
 
 ```json
 "terminal.integrated.profiles.linux": {
@@ -91,29 +102,30 @@ Az integrált terminál a hoston fusson (`settings.json`):
 "terminal.integrated.defaultProfile.linux": "host zsh"
 ```
 
-A git aláírást a projekt nem állítja be. Flatpak alól a host gpg-je `flatpak-spawn --host gpg` wrapperrel érhető el.
+The project does not configure git commit signing. From Flatpak, the host gpg is available through the
+`flatpak-spawn --host gpg` wrapper.
 
-## Helyreállítás
+## Recovery
 
-**PAM hiba:** TTY (Ctrl+Alt+F3) jelszóval, `sudo workstation-yubikey-setup --disable`.
+**PAM error:** log in on a TTY (Ctrl+Alt+F3) with the password, then run `sudo workstation-yubikey-setup --disable`.
 
-**Nem lehet belépni / sudo sem megy:** Live USB, majd
+**Cannot log in / sudo does not work:** boot the Live USB, then:
 ```bash
 sudo cryptsetup open /dev/nvme0n1p3 cryptroot        # recovery key
 sudo mount -o subvol=@ /dev/mapper/cryptroot /mnt
 sudo sed -i '/# workstation-yubikey$/d' /mnt/etc/pam.d/{sudo,sudo-i,gdm-password,polkit-1}
 ```
-(a nem létező fájlt hagyd ki a listából).
+(Leave out any file that does not exist.)
 
-**Elrontott frissítés:** `ls /.snapshots`, `sudo workstation-rollback <név>`, reboot.
-A `/boot` nincs a snapshotban: ha kell, válassz régebbi kernelt a GRUB menüben.
+**Broken update:** `ls /.snapshots`, then `sudo workstation-rollback <name>`, then reboot.
+`/boot` is not part of the snapshot: if needed, select an older kernel in the GRUB menu.
 
-**YubiKey elveszett:** a regisztrációját töröld a LUKS-ból (`sudo systemd-cryptenroll /dev/nvme0n1p3`
-listázza a slotokat, `--wipe-slot=N`), és futtasd újra a `workstation-yubikey-setup`-ot.
+**Lost YubiKey:** remove its enrollment from LUKS (`sudo systemd-cryptenroll /dev/nvme0n1p3` lists the
+slots, then `--wipe-slot=N`), and run `workstation-yubikey-setup` again.
 
-## Ismert korlátok
+## Known limits
 
-- Titkosítatlan `/boot`, Secure Boot nélkül: az ellopott, kikapcsolt gép adatai védettek,
-  a boot lánc észrevétlen módosítása ellen nincs védelem.
-- Hibernálás nincs (csak zram).
-- A FIDO2 PIN számláló közös a LUKS és a login között; 8 hibás próbálkozás letiltja.
+- Unencrypted `/boot`, no Secure Boot: data on a stolen, powered-off machine is protected, but nothing
+  protects the boot chain against undetected modification.
+- No hibernation (zram only).
+- The FIDO2 PIN counter is shared between LUKS and login; 8 wrong attempts lock it.

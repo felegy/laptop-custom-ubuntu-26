@@ -14,7 +14,7 @@ workstation for a Lenovo ThinkPad X1 Carbon Gen 7, built with Docker on a Linux 
 the stages were checked. Package names, dracut module names, GRUB behaviour and the YubiKey
 integration are unverified assumptions. Your job is to make it work, verify it, and keep the design.
 
-Read `README.md` first. Talk to me in Hungarian; code, comments and commit messages in English.
+Read `README.md` first. Write code, comments, documentation and commit messages in English.
 
 ## Fixed decisions (do not change without asking me)
 
@@ -73,8 +73,8 @@ Go step by step; after each step report briefly what failed, why, and what you c
 - Never run `scripts/install.sh` against a physical disk. Only `--test` on a loop device backed by a file.
 - Before any `sudo` or privileged command, tell me what it touches. Do not modify the build host's
   PAM, boot, or disk configuration.
-- Never run `ykman fido reset`, `gpg --card-edit` write operations, or anything that changes my YubiKeys.
-  Hardware tests are mine to run; give me exact commands and expected output.
+- Never run `ykman fido reset`, `gpg --card-edit` write operations, or anything that changes the maintainer's YubiKeys.
+  Hardware tests are the maintainer's to run; give exact commands and expected output.
 - Do not commit secrets, recovery keys, LUKS header backups, or anything under `output/`.
 - If a fixed decision turns out to be impossible, stop and give me the options with trade-offs.
 
