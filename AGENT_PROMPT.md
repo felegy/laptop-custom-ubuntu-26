@@ -45,7 +45,7 @@ Go step by step; after each step report briefly what failed, why, and what you c
 3. `make image` until `verify-rootfs` passes. Never silence a check to get green; fix the cause.
 4. `make rootfs`, then `make test` (privileged, ask me before the first run), then `make test-secureboot`.
 5. Review the manual items below and prepare a test checklist for the real laptop.
-6. Pin the base image digest in the Makefile once the build is green. Commit in small steps; do not push anywhere unless I ask.
+6. The base image digest is pinned in the Makefile (see "Updating the base image" in the README). Commit in small steps; do not push anywhere unless I ask.
 
 ## Known risk areas, check these explicitly
 

@@ -43,9 +43,20 @@ Build gép megjegyzések:
 - A telepíthető kimenetre a CI-artifact a referencia; a helyi build nem bájtra azonos (időbélyegek, cache-ek, naplók
   és az initrd eltér), de a konfigurációs fájlok és a binárisok megegyeznek.
 
-Reprodukálhatóság: a Makefile alapértelmezése még nincs rögzítve (TODO); a base image digestet parancssorból add meg:
-`make image BASE_IMAGE=ubuntu@sha256:...`. A yip verziója és checksumja a `Dockerfile`-ban rögzített.
-Az apt csomagverziók a build idejétől függnek (lásd `output/packages.manifest`).
+Reprodukálhatóság: a base image digesttel van rögzítve a `Makefile`-ban (`BASE_IMAGE`). A yip verziója és
+checksumja a `Dockerfile`-ban rögzített. Az apt csomagverziók a build idejétől függnek (lásd
+`output/packages.manifest`).
+
+### A base image frissítése
+
+```bash
+docker pull ubuntu:26.04
+docker image inspect --format '{{index .RepoDigests 0}}' ubuntu:26.04
+```
+
+A kiírt `ubuntu@sha256:...` értéket írd a `Makefile` `BASE_IMAGE` sorába, majd futtasd a `make check-packages image`
+parancsot és a CI workflow-t. Minden CI futás rögzíti a használt digestet a `base-image-digest.txt` fájlban (`metadata` artifact).
+A rögzített base magától nem frissül: a digestet szándékosan kell frissíteni, és merge előtt tesztelni.
 
 ## CI
 

@@ -1,6 +1,7 @@
 ENGINE      ?= docker
 SUDO        ?= sudo
-BASE_IMAGE  ?= ubuntu:26.04
+# Pinned by digest (ubuntu:26.04). To update, see "Updating the base image" in README.md.
+BASE_IMAGE  ?= ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
 IMAGE       ?= ubuntu-workstation:latest
 TEST_IMAGE  ?= ubuntu-workstation-test:latest
 OUT         ?= output
@@ -21,6 +22,9 @@ check:
 
 check-packages:
 	ENGINE=$(ENGINE) BASE_IMAGE=$(BASE_IMAGE) bash scripts/check-packages.sh
+
+print-base-image:
+	@echo $(BASE_IMAGE)
 
 image:
 	$(ENGINE) build --pull --build-arg BASE_IMAGE=$(BASE_IMAGE) -t $(IMAGE) .
