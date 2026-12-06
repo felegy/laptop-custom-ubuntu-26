@@ -26,6 +26,7 @@ Hungarian version: [docs/HUN/README.md](docs/HUN/README.md).
 | Containers | Rootless podman |
 | Secure Boot | Disabled on the target machine and cannot be changed there; the signed shim/GRUB chain is installed anyway |
 | Updates | Automatic, security only; btrfs snapshot before each apt run |
+| Out of memory | `earlyoom` (kills at ≤ 5% free RAM and ≤ 10% free swap; zram swap alone leaves the desktop frozen for minutes); no `systemd-oomd`, no desktop notifications |
 
 ## Build (Linux + Docker)
 
@@ -124,7 +125,7 @@ what is not verified on real hardware: [docs/INSTALL.md](docs/INSTALL.md#one-sti
 - [ ] `gpg --card-status` and `ssh-add -L` (RSA and PIV 9A ecdsa) with both keys
 - [ ] Sound, microphone, Wi-Fi, Bluetooth, suspend/resume
 - [ ] `sudo workstation-snapshot manual` and a `workstation-rollback` test
-- [ ] No `snap`; `swapon --show` shows zram
+- [ ] No `snap`; `swapon --show` shows zram; `systemctl is-active earlyoom` prints `active`
 
 ## VS Code (Flatpak)
 

@@ -11,3 +11,5 @@ power-profiles-daemon
 upower
 fwupd
 systemd-zram-generator
+# userspace OOM killer: zram swap fills fast and nothing else acts before the machine freezes
+earlyoom

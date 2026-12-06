@@ -20,6 +20,7 @@ YubiKey 5 a lemezfeloldáshoz, loginhoz, sudóhoz, GPG-hez és SSH-hoz.
 | Konténer | rootless podman |
 | Secure Boot | a célgépen kikapcsolva, a BIOS-beállítás nem módosítható; az aláírt shim/GRUB lánc ettől függetlenül telepítve van |
 | Frissítés | automatikus, csak security; apt előtt btrfs snapshot |
+| Memóriaelfogyás | `earlyoom` (öl, ha a szabad RAM ≤ 5% és a szabad swap ≤ 10%; csak zram swappal a desktop percekre befagyhat); nincs `systemd-oomd`, nincs asztali értesítés |
 
 ## Build (Linux + Docker)
 
@@ -117,7 +118,7 @@ ellenőrzések, a tesztek állapota és a valódi hardveren nem ellenőrzött r�
 - [ ] `gpg --card-status`, `ssh-add -L` (RSA és PIV 9A ecdsa), mindkét kulccsal
 - [ ] hang, mikrofon, Wi-Fi, Bluetooth, suspend/resume
 - [ ] `sudo workstation-snapshot manual` és egy `workstation-rollback` próba
-- [ ] `snap` nincs, `swapon --show` zramot mutat
+- [ ] `snap` nincs, `swapon --show` zramot mutat; `systemctl is-active earlyoom` → `active`
 
 ## VS Code (Flatpak)
 

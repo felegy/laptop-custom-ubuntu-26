@@ -268,7 +268,7 @@ run `install.sh` again from the beginning.
 - [ ] `gpg --card-status` and `ssh-add -L` (RSA and PIV 9A ecdsa) with both keys
 - [ ] Sound, microphone, Wi-Fi, Bluetooth, suspend/resume
 - [ ] `sudo workstation-snapshot manual` and a `workstation-rollback` test
-- [ ] No `snap`; `swapon --show` shows zram
+- [ ] No `snap`; `swapon --show` shows zram; `systemctl is-active earlyoom` prints `active`
 - [ ] TTY (Ctrl+Alt+F3): Hungarian layout, password login
 
 ## 9. Hardware test log

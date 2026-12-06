@@ -261,7 +261,7 @@ Enter: a telepítő újrapróbálja. Hiba esetén a telepítő leállítja a fol
 - [ ] `gpg --card-status`, `ssh-add -L` (RSA és PIV 9A ecdsa), mindkét kulccsal
 - [ ] hang, mikrofon, Wi-Fi, Bluetooth, suspend/resume
 - [ ] `sudo workstation-snapshot manual` és egy `workstation-rollback` próba
-- [ ] `snap` nincs, `swapon --show` zramot mutat
+- [ ] `snap` nincs, `swapon --show` zramot mutat; `systemctl is-active earlyoom` → `active`
 - [ ] TTY (Ctrl+Alt+F3): magyar kiosztás, belépés jelszóval
 
 ## 9. Hardveres teszt napló
