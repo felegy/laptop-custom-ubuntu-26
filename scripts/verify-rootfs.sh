@@ -9,6 +9,7 @@ check() { local name="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else
 installed() { [ "$(dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null)" = installed ]; }
 
 if installed snapd; then bad "snapd is installed"; else ok "no snapd"; fi
+if installed systemd-oomd; then bad "systemd-oomd is installed (earlyoom is the only OOM daemon)"; else ok "no systemd-oomd"; fi
 
 while read -r pkg; do
   installed "$pkg" || bad "package missing: $pkg"
@@ -24,6 +25,9 @@ check "/etc is 0755"         sh -c '[ "$(stat -c %a /etc)" = 755 ]'
 check "no group/world write" sh -c '! find /etc /usr/local -xdev \( -type f -o -type d \) -perm /022 | grep -q .'
 check "zram config"          test -f /etc/systemd/zram-generator.conf
 check "flatpak timer"        test -L /etc/systemd/system/timers.target.wants/firstboot-flatpak.timer
+check "earlyoom enabled"     test -L /etc/systemd/system/multi-user.target.wants/earlyoom.service
+check "earlyoom thresholds"  grep -qE '^EARLYOOM_ARGS=.* -m 5 -s 10 ' /etc/default/earlyoom
+check "earlyoom no -n"       sh -c '! grep -E "^EARLYOOM_ARGS=" /etc/default/earlyoom | grep -qE " -n( |\"|$)"'
 check "hu console keymap"    sh -c "zcat /etc/console-setup/cached_UTF-8_del.kmap.gz | grep -qE '^keycode +12 = \\+?U\\+00fc'"
 
 found=0

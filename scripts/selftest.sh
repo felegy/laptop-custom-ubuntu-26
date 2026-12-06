@@ -12,6 +12,10 @@ t "subvolume mounts"     sh -c 'mountpoint -q /home && mountpoint -q /var/log &&
 t "no snapd"             sh -c '! command -v snap'
 t "zram swap"            sh -c 'swapon --show=NAME --noheadings | grep -q zram'
 t "gdm active"           wait_active gdm.service
+t "earlyoom active"      wait_active earlyoom.service
+t "no systemd-oomd"      sh -c '! systemctl cat systemd-oomd.service'
+# the avoid/prefer regexes contain spaces: they must reach earlyoom as single arguments
+t "earlyoom args intact" sh -c 'tr "\0" "\n" < /proc/$(systemctl show -p MainPID --value earlyoom.service)/cmdline | grep -qxF "^(brave|chrome|chromium|firefox|code|teams-for-linux|electron|Web Content|Isolated Web Co)$"'
 t "NetworkManager"       wait_active NetworkManager.service
 t "pcscd socket"         wait_active pcscd.socket
 t "flatpak timer"        wait_active firstboot-flatpak.timer

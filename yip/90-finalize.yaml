@@ -28,7 +28,7 @@ stages:
 
           systemctl set-default graphical.target
           systemctl enable NetworkManager.service systemd-resolved.service systemd-timesyncd.service \
-            pcscd.socket bluetooth.service thermald.service fstrim.timer firstboot-flatpak.timer
+            pcscd.socket bluetooth.service thermald.service fstrim.timer firstboot-flatpak.timer earlyoom.service
 
           # restore the real update-grub
           rm -f /usr/sbin/update-grub
