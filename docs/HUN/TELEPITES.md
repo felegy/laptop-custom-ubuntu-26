@@ -185,6 +185,34 @@ Enter: a telepítő újrapróbálja. Hiba esetén a telepítő leállítja a fol
 - [ ] `snap` nincs, `swapon --show` zramot mutat
 - [ ] TTY (Ctrl+Alt+F3): magyar kiosztás, belépés jelszóval
 
+## 9. Hardveres teszt napló
+
+Az első futás a célgépen (ThinkPad X1 Carbon Gen 7), 2026-12-05/06. Ez a futás eltér a fenti útmutatótól:
+a rendszer a futó Ubuntuból (nem Live USB-ről) települt egy USB-C boxban lévő NVMe-re, majd az NVMe a
+laptopba került. Csak egy YubiKey állt rendelkezésre, ezért a telepítőt és a `workstation-yubikey-setup`
+szkriptet helyi, egykulcsos teszt-módosítással futtattuk, ez nincs a repóban. A kétkulcsos ágak
+hardveren nincsenek ellenőrizve.
+
+| Pont | Eredmény |
+|---|---|
+| Interaktív telepítő (egy kulccsal) | lefutott; a recovery key visszagépelése rendben; a LUKS header mentés az `install.sh` mellé került |
+| LUKS feloldás YubiKey-jel (PIN + érintés) | rendben, újraindítás után is |
+| Boot a recovery key-jel | nem tesztelt ⚠️ |
+| Boot a 2. kulccsal, `yk-switch` | nem tesztelt ⚠️ (nincs 2. kulcs) |
+| Billentyűzetkiosztás a LUKS-kérdésnél | nem ellenőrzött ⚠️ |
+| `sudo` kulccsal | rendben (érintés-kérés) |
+| GDM belépés kulccsal, zárolás kihúzáskor | rendben (a karbantartó jelzése) |
+| `pkexec` / polkit kulccsal | **nem működik**: kulcs bedugva is jelszót kér. Nincs `pam_u2f` vagy helper sor a naplóban; az `u2f.conf` drop-in be van töltve; az újraindítás nem változtatott. Az ok ismeretlen ⚠️ |
+| `gpg --card-status`, `ssh-add -L` | rendben: az OpenPGP auth kulcs (RSA) és a PIV 9A (ecdsa) is listázva; GitHub SSH belépés működik (hogy melyik kulcs írt alá, nem ellenőriztük) |
+| Wi-Fi, első boot Flatpak, hang, mikrofon, Bluetooth, suspend/resume | nem tesztelt ⚠️ |
+| Snapshot és `workstation-rollback` | nem tesztelt ⚠️ |
+| Keyring kérdések (Brave, VS Code) | nem tesztelt ⚠️ |
+| A telepítőt futtató gép UEFI boot bejegyzései | előtte/utána nem hasonlítva ⚠️ |
+
+Talált hibák:
+- A `pkexec` binárist nem tartalmazta a kép: a csomaglistában csak a `polkitd` volt. Javítva a `pkexec` csomag hozzáadásával.
+- Megszakított telepítőfutás után a cél csatolva maradt és a `/dev/mapper/cryptroot` nyitva; mindkettőt kézzel kellett felszabadítani. Sikeres futás végén a takarítás `remove ioctl on cryptroot failed: Device or resource busy` hibát írt, és a mappinget ekkor is kézzel kellett lezárni. A telepítő takarítását javítani kell (udev settle, a lezárás újrapróbálása).
+
 ## Ha valami elromlik
 
 Lásd a [README](README.md) „Helyreállítás” részét: PAM hiba, kizárás, elrontott frissítés, elveszett YubiKey.

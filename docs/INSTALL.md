@@ -187,6 +187,34 @@ run `install.sh` again from the beginning.
 - [ ] No `snap`; `swapon --show` shows zram
 - [ ] TTY (Ctrl+Alt+F3): Hungarian layout, password login
 
+## 9. Hardware test log
+
+First run on the target laptop (ThinkPad X1 Carbon Gen 7), 2026-12-05/06. This run deviates from the
+guide above: the system was installed from the running Ubuntu (not from the Live USB) onto an NVMe in a
+USB-C enclosure, and the NVMe was then moved into the laptop. Only one YubiKey was available, so the
+installer and `workstation-yubikey-setup` were run with local single-key test edits that are not in the
+repository. The two-key paths are not verified on hardware.
+
+| Item | Result |
+|---|---|
+| Interactive installer (single key) | finished; recovery key typed back; LUKS header backup written next to `install.sh` |
+| LUKS unlock with the YubiKey (PIN + touch) | OK, also after a reboot |
+| Boot with the recovery key | not tested ⚠️ |
+| Boot with key #2, `yk-switch` | not tested ⚠️ (no second key) |
+| Keyboard layout at the LUKS prompt | not checked ⚠️ |
+| `sudo` with the key | OK (touch prompt) |
+| GDM login with the key, lock on unplug | OK (reported by the maintainer) |
+| `pkexec` / polkit with the key | **fails**: asks for the password even with the key plugged in. No `pam_u2f` or helper lines in the journal; the `u2f.conf` drop-in is loaded; a reboot did not change it. Cause unknown ⚠️ |
+| `gpg --card-status`, `ssh-add -L` | OK: OpenPGP auth key (RSA) and PIV 9A (ecdsa) are listed; SSH login to GitHub works (which key signed was not checked) |
+| Wi-Fi, first-boot Flatpak, sound, microphone, Bluetooth, suspend/resume | not tested ⚠️ |
+| Snapshot and `workstation-rollback` | not tested ⚠️ |
+| Keyring prompts (Brave, VS Code) | not tested ⚠️ |
+| UEFI boot entries of the machine that ran the installer | not compared before/after ⚠️ |
+
+Problems found:
+- The `pkexec` binary was missing from the image: the package list had only `polkitd`. Fixed by adding `pkexec`.
+- After an interrupted installer run, the target stayed mounted and `/dev/mapper/cryptroot` stayed open; both had to be released by hand. At the end of a successful run the cleanup printed `remove ioctl on cryptroot failed: Device or resource busy` and the mapping also had to be closed by hand. The installer cleanup needs a fix (settle udev, retry the close).
+
 ## If something goes wrong
 
 See the "Recovery" section of the [README](../README.md): PAM errors, lock-out, a broken update, a lost YubiKey.
