@@ -6,7 +6,21 @@ fail=0
 t() { local name="$1"; shift; if "$@" >/dev/null 2>&1; then say "SELFTEST: PASS $name"; else say "SELFTEST: FAIL $name"; fail=1; fi; }
 wait_active() { for _ in $(seq 60); do systemctl is-active --quiet "$1" && return 0; sleep 2; done; return 1; }
 
+# Values from the test harness come through SMBIOS type 11 (workstation-test-<key>=<value>), never from the disk.
+smb() { grep -ao "workstation-test-$1=[^[:cntrl:]]*" /sys/firmware/dmi/entries/11-*/raw 2>/dev/null | head -n 1 | sed 's/^[^=]*=//'; }
+
 sleep 5
+# Test action: roll the system back to a snapshot with the real workstation-rollback, then power off.
+rb="$(smb rollback)"
+if [ -n "$rb" ]; then
+  if /usr/local/sbin/workstation-rollback "$rb" --yes-boot >/tmp/rollback.log 2>&1; then
+    say "SELFTEST: PASS rollback to $rb"; say "SELFTEST-RESULT: PASS"
+  else
+    say "SELFTEST: FAIL rollback to $rb"; while read -r l; do say "SELFTEST:   $l"; done < /tmp/rollback.log; say "SELFTEST-RESULT: FAIL"
+  fi
+  sleep 2; systemctl poweroff; exit 0
+fi
+
 t "root on btrfs @"      sh -c 'findmnt -no SOURCE / | grep -q "cryptroot\[/@\]"'
 t "subvolume mounts"     sh -c 'mountpoint -q /home && mountpoint -q /var/log && mountpoint -q /var/lib/flatpak && mountpoint -q /.snapshots'
 t "no snapd"             sh -c '! command -v snap'
@@ -22,8 +36,14 @@ t "flatpak timer"        wait_active firstboot-flatpak.timer
 t "apt snapshot"         sh -c 'before=$(ls /.snapshots); /usr/local/sbin/workstation-snapshot test && after=$(ls /.snapshots); [ "$before" != "$after" ] && printf "%s\n" "$after" | grep -q -- "-test$"'
 t "no failed units"      sh -c '[ -z "$(systemctl --failed --no-legend --plain --no-pager)" ]'
 
+# Reinstall tests: which version of the root is running, and is /boot the one the test expects?
+ver="$(smb expect-version)"
+[ -z "$ver" ] || t "root version marker is $ver" sh -c "[ \"\$(cat /etc/ws-test-version 2>/dev/null)\" = '$ver' ]"
+bm="$(smb boot-manifest)"
+[ -z "$bm" ] || t "/boot matches the expected manifest" sh -c "[ \"\$(cd /boot && find . -path ./lost+found -prune -o -path ./efi -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum | sha256sum | cut -d' ' -f1)\" = '$bm' ]"
+
 # Expected Secure Boot state comes from the test harness (SMBIOS type 11), not from the disk.
-expect="$(grep -ao 'workstation-test-secureboot=[a-z]*' /sys/firmware/dmi/entries/11-*/raw 2>/dev/null | head -n 1 | sed 's/.*=//')"
+expect="$(smb secureboot)"
 sb_state="$(mokutil --sb-state 2>&1 || true)"
 say "SELFTEST: secure boot expected=${expect:-missing} reported=$(printf '%s' "$sb_state" | tr '\n' ' ')"
 sb_on()  { printf '%s' "$sb_state" | grep -q 'SecureBoot enabled'; }

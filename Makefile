@@ -9,7 +9,7 @@ OUT         ?= output
 PRIV = $(SUDO) $(ENGINE) run --rm --privileged --ipc=host \
        -v /dev:/dev -v /run/udev:/run/udev -v $(CURDIR)/$(OUT):/work
 
-.PHONY: all check check-packages image rootfs test-disk test-image test test-secureboot usb-image usb-check test-usb test-usb-secureboot clean
+.PHONY: all check check-packages image rootfs test-disk test-image test test-secureboot test-reinstall usb-image usb-check test-usb test-usb-secureboot clean
 
 all: rootfs
 
@@ -52,6 +52,27 @@ test: test-disk test-image
 # run after 'make test'
 test-secureboot: test-image
 	$(QEMU) --secure-boot
+
+# "reinstall, keep my data": install v1, reinstall to v2 (install.sh --reinstall), undo, roll back, fault injection, dry-run.
+# Needs sudo and a privileged container (loop + device-mapper), like 'make test'. Several QEMU boots (TCG without KVM: slow).
+# Step 1 runs scripts/test-reinstall.sh in the privileged container; step 2 boots the resulting images.
+RQEMU = $(ENGINE) run --rm $(shell test -e /dev/kvm && echo --device /dev/kvm) \
+        -v $(CURDIR)/$(OUT):/work -v $(CURDIR)/test:/test:ro $(TEST_IMAGE) \
+        python3 /test/boot.py --recovery /work/ri-recovery.key
+
+test-reinstall: rootfs test-image
+	cp scripts/test-reinstall.sh $(OUT)/
+	@if ! $(SUDO) $(ENGINE) image inspect $(IMAGE) >/dev/null 2>&1; then $(ENGINE) save $(IMAGE) | $(SUDO) $(ENGINE) load; fi
+	$(PRIV) $(IMAGE) bash /work/test-reinstall.sh
+	$(SUDO) chmod a+rw $(OUT)/ri-*.img $(OUT)/ri-recovery.key
+	@. $(OUT)/ri-params.env; set -e; \
+	echo "== boot: reinstalled v2, Secure Boot off";  $(RQEMU) --disk /work/ri-main.img --smbios expect-version=v2 --smbios boot-manifest=$$V2_BOOT_HASH; \
+	echo "== boot: reinstalled v2, Secure Boot on";   $(RQEMU) --disk /work/ri-main.img --secure-boot --smbios expect-version=v2 --smbios boot-manifest=$$V2_BOOT_HASH; \
+	echo "== boot: roll back with workstation-rollback"; $(RQEMU) --disk /work/ri-rb.img --persist --smbios rollback=$$SNAP; \
+	echo "== boot: after the rollback (v1 marker, original /boot)"; $(RQEMU) --disk /work/ri-rb.img --smbios expect-version=v1 --smbios boot-manifest=$$V1_BOOT_HASH; \
+	echo "== boot: after --undo (v1 marker, original /boot)"; $(RQEMU) --disk /work/ri-undo.img --smbios expect-version=v1 --smbios boot-manifest=$$V1_BOOT_HASH; \
+	echo "== boot: after a fault before the swap (v1 still bootable)"; $(RQEMU) --disk /work/ri-fault.img --smbios expect-version=v1 --smbios boot-manifest=$$V1_BOOT_HASH; \
+	echo "test-reinstall: all steps passed"
 
 # One-stick installer image (no root): scripts/make-usb.sh runs in the test image, as an unprivileged user.
 # Needs a payload in $(OUT) (make rootfs) or USB_FROM=<dir inside this repository>. The ISO is cached in cache/.

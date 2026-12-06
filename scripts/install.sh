@@ -84,7 +84,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-usage() { sed -n '2,17p' "$0"; }
+usage() { sed -n '2,16p' "$0"; }
 
 parse_args() {
   while [ $# -gt 0 ]; do
@@ -199,7 +199,7 @@ extract_rootfs() {
 # sha256 of every file under /etc, taken right after the extraction (the "original" for later reports)
 write_etc_baseline() {
   mkdir -p "$TARGET/var/lib/workstation"
-  (cd "$TARGET/etc" && find . -type f -print0 | sort -z | xargs -0 -r sha256sum) > "$TARGET/var/lib/workstation/etc-baseline.sha256"
+  (cd "$TARGET/etc" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum) > "$TARGET/var/lib/workstation/etc-baseline.sha256"
   chmod 0644 "$TARGET/var/lib/workstation/etc-baseline.sha256"
 }
 
@@ -300,7 +300,7 @@ verify_boot_chain() {
 }
 
 # path<TAB>sha256 of every regular file below $1 (lost+found excluded): the /boot and ESP fingerprints
-manifest() { (cd "$1" && find . -path ./lost+found -prune -o -type f -print0 | sort -z | xargs -0 -r sha256sum); }
+manifest() { (cd "$1" && find . -path ./lost+found -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum); }
 
 # ================================================================ fresh install
 install_main() {
@@ -655,7 +655,7 @@ build_not_carried_report() { # $1 = output file, $2 = "new package list" file or
     echo "## /etc files of the old root that differ from the original image"
     if [ -f "$old/var/lib/workstation/etc-baseline.sha256" ]; then
       echo "  (compared with the baseline stored by the installer)"
-      ( cd "$old/etc" && find . -type f -print0 | sort -z | xargs -0 -r sha256sum ) > "$WORK/old-etc.sha" 2>/dev/null || : > "$WORK/old-etc.sha"
+      ( cd "$old/etc" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum ) > "$WORK/old-etc.sha" 2>/dev/null || : > "$WORK/old-etc.sha"
       awk 'NR==FNR { base[$2] = $1; next } { if (!($2 in base)) print "  added     /etc/" substr($2, 3); else if (base[$2] != $1) print "  modified  /etc/" substr($2, 3) }' \
         "$old/var/lib/workstation/etc-baseline.sha256" "$WORK/old-etc.sha" | sort
     else
@@ -774,7 +774,9 @@ reinstall_failure() {
       if [ -n "$TOP" ] && mountpoint -q "$TOP"; then discard_attempt; echo "Nothing was changed on the system (phase A is discardable)." >&2; fi ;;
     B)
       echo "Trying to revert the swap automatically..." >&2
-      if [ -n "$TOP" ] && mountpoint -q "$TOP" && revert_attempt; then
+      if [ "$TEST" -eq 1 ] && [ "${WS_TEST_NO_AUTOREVERT:-}" = 1 ]; then   # test only: exercise --recover
+        print_recovery_help
+      elif [ -n "$TOP" ] && mountpoint -q "$TOP" && revert_attempt; then
         echo "Reverted: the old system is in place again." >&2
       else
         print_recovery_help

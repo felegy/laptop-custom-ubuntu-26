@@ -8,6 +8,8 @@ p.add_argument("--disk", required=True)
 p.add_argument("--recovery", required=True)
 p.add_argument("--secure-boot", action="store_true")
 p.add_argument("--timeout", type=int, default=600)
+p.add_argument("--smbios", action="append", default=[], help="extra SMBIOS type 11 string (key=value) for the guest selftest; repeatable")
+p.add_argument("--persist", action="store_true", help="write to the disk (default: snapshot=on, nothing is kept)")
 a = p.parse_args()
 
 key = re.search(r"([cbdefghijklnrtuv]{8}(-[cbdefghijklnrtuv]{8}){7})", open(a.recovery).read())
@@ -25,9 +27,10 @@ cmd = ["qemu-system-x86_64", "-machine", "q35,smm=on", "-m", "4096", "-smp", "4"
        "-global", "driver=cfi.pflash01,property=secure,value=" + ("on" if a.secure_boot else "off"),
        "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
        "-drive", "if=pflash,format=raw,file=/tmp/vars.fd",
-       "-drive", f"if=none,id=d,format=raw,file={a.disk},snapshot=on",
+       "-drive", f"if=none,id=d,format=raw,file={a.disk}" + ("" if a.persist else ",snapshot=on"),
        "-device", "nvme,drive=d,serial=wstest",
        "-smbios", "type=11,value=workstation-test-secureboot=" + ("on" if a.secure_boot else "off"),
+       *[x for kv in a.smbios for x in ("-smbios", "type=11,value=workstation-test-" + kv.replace(",", ",,"))],
        "-device", "virtio-vga", "-display", "none", "-monitor", "none",
        "-serial", "stdio", "-nic", "user,model=virtio-net-pci", "-no-reboot"]
 

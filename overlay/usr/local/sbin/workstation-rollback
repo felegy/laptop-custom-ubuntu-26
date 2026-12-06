@@ -37,7 +37,7 @@ if [ -f "$pre/boot.tar.zst" ] && [ -f "$pre/esp.tar.zst" ] && [ -f "$pre/boot.sh
   esac
 fi
 
-manifest() { (cd "$1" && find . -path ./lost+found -prune -o -type f -print0 | sort -z | xargs -0 -r sha256sum); }
+manifest() { (cd "$1" && find . -path ./lost+found -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum); }
 mountpoint -q /boot && mountpoint -q /boot/efi || { [ "$restore_boot" -eq 0 ] || { echo "/boot and /boot/efi must be mounted to restore them" >&2; exit 1; }; }
 
 broken="@broken-$(date +%Y%m%d-%H%M%S)"
@@ -63,7 +63,7 @@ if [ "$restore_boot" -eq 1 ]; then
   tar --zstd -xf "$pre/esp.tar.zst" -C /boot/efi --no-same-owner --no-same-permissions
   sync
   # compare with the stored manifests (the efi mountpoint inside /boot is not part of the boot manifest)
-  (cd /boot && find . -path ./lost+found -prune -o -path ./efi -prune -o -type f -print0 | sort -z | xargs -0 -r sha256sum) > /tmp/.boot.now
+  (cd /boot && find . -path ./lost+found -prune -o -path ./efi -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum) > /tmp/.boot.now
   grep -v ' \./efi/' "$pre/boot.sha256" | cmp -s - /tmp/.boot.now || { rm -f /tmp/.boot.now; echo "WARNING: /boot does not match its backup after the restore; the old root is in place, check /boot" >&2; exit 1; }
   rm -f /tmp/.boot.now
   [ "$(manifest /boot/efi)" = "$(cat "$pre/esp.sha256")" ] || { echo "WARNING: the ESP does not match its backup after the restore" >&2; exit 1; }
