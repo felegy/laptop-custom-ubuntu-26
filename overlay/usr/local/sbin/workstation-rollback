@@ -1,24 +1,75 @@
 #!/bin/bash
 # Replace the root subvolume (@) with a writable copy of a snapshot.
+# A snapshot made by "install.sh --reinstall" (label pre-reinstall) also carries tar backups of /boot and the
+# ESP: they are offered for restore, because /boot is not part of any snapshot.
+#   workstation-rollback <snapshot-name> [--yes-boot | --no-boot]
 set -euo pipefail
 [ "$(id -u)" -eq 0 ] || { echo "run with sudo" >&2; exit 1; }
 
-if [ $# -ne 1 ]; then
-  echo "usage: workstation-rollback <snapshot-name>"; echo; ls -1 /.snapshots
+if [ $# -lt 1 ] || [ $# -gt 2 ]; then
+  echo "usage: workstation-rollback <snapshot-name> [--yes-boot|--no-boot]"; echo; ls -1 /.snapshots
   exit 1
 fi
+name="$1"; bootopt="${2:-ask}"
+case "$bootopt" in ask|--yes-boot|--no-boot) ;; *) echo "unknown option: $bootopt" >&2; exit 1 ;; esac
+case "$name" in */*|.|..|"") echo "invalid snapshot name" >&2; exit 1 ;; esac
 
 dev="$(findmnt -no SOURCE / | sed 's/\[.*//')"
 top="$(mktemp -d)"
 trap 'umount "$top" 2>/dev/null || true; rmdir "$top" 2>/dev/null || true' EXIT
 mount -o subvolid=5 "$dev" "$top"
 
-[ -d "$top/@snapshots/$1" ] || { echo "no such snapshot: $1" >&2; exit 1; }
+snap="$top/@snapshots/$name"
+[ -d "$snap" ] || { echo "no such snapshot: $name" >&2; exit 1; }
+btrfs subvolume show "$snap" >/dev/null 2>&1 || { echo "$name is not a btrfs subvolume" >&2; exit 1; }
+
+pre="$snap/var/lib/workstation/pre-reinstall"
+restore_boot=0
+if [ -f "$pre/boot.tar.zst" ] && [ -f "$pre/esp.tar.zst" ] && [ -f "$pre/boot.sha256" ] && [ -f "$pre/esp.sha256" ]; then
+  case "$bootopt" in
+    --yes-boot) restore_boot=1 ;;
+    --no-boot) restore_boot=0 ;;
+    *)
+      echo "This snapshot was taken before a reinstall and has matching /boot and ESP backups."
+      echo "Without restoring them, the old root would start with the NEW kernel and initrd."
+      read -rp "Restore /boot and the ESP from the backups? [Y/n] " ans
+      case "$ans" in n|N|no) restore_boot=0 ;; *) restore_boot=1 ;; esac ;;
+  esac
+fi
+
+manifest() { (cd "$1" && find . -path ./lost+found -prune -o -type f -print0 | sort -z | xargs -0 -r sha256sum); }
+mountpoint -q /boot && mountpoint -q /boot/efi || { [ "$restore_boot" -eq 0 ] || { echo "/boot and /boot/efi must be mounted to restore them" >&2; exit 1; }; }
+
 broken="@broken-$(date +%Y%m%d-%H%M%S)"
+if [ "$restore_boot" -eq 1 ]; then
+  # keep the current /boot and ESP next to the old root, so this step can be undone by hand
+  keep="$top/@/var/lib/workstation/boot-before-rollback"
+  mkdir -p "$keep"
+  tar --zstd -cpf "$keep/boot.tar.zst" -C /boot --numeric-owner --exclude=./lost+found --exclude=./efi .
+  tar --zstd -cf "$keep/esp.tar.zst" -C /boot/efi .
+  chmod -R go-rwx "$keep"
+fi
+
 mv "$top/@" "$top/$broken"
-if ! btrfs subvolume snapshot "$top/@snapshots/$1" "$top/@"; then
+if ! btrfs subvolume snapshot "$snap" "$top/@"; then
   mv "$top/$broken" "$top/@"
   echo "rollback failed, nothing changed" >&2; exit 1
 fi
+
+if [ "$restore_boot" -eq 1 ]; then
+  find /boot -mindepth 1 -maxdepth 1 ! -name lost+found ! -name efi -exec rm -rf {} +
+  tar --zstd -xpf "$pre/boot.tar.zst" -C /boot --numeric-owner --exclude=./efi
+  find /boot/efi -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+  tar --zstd -xf "$pre/esp.tar.zst" -C /boot/efi --no-same-owner --no-same-permissions
+  sync
+  # compare with the stored manifests (the efi mountpoint inside /boot is not part of the boot manifest)
+  (cd /boot && find . -path ./lost+found -prune -o -path ./efi -prune -o -type f -print0 | sort -z | xargs -0 -r sha256sum) > /tmp/.boot.now
+  grep -v ' \./efi/' "$pre/boot.sha256" | cmp -s - /tmp/.boot.now || { rm -f /tmp/.boot.now; echo "WARNING: /boot does not match its backup after the restore; the old root is in place, check /boot" >&2; exit 1; }
+  rm -f /tmp/.boot.now
+  [ "$(manifest /boot/efi)" = "$(cat "$pre/esp.sha256")" ] || { echo "WARNING: the ESP does not match its backup after the restore" >&2; exit 1; }
+  # the restored root must not carry the reinstall backups around
+  rm -rf "$top/@/var/lib/workstation/pre-reinstall"
+  echo "/boot and the ESP were restored and verified."
+fi
 echo "Done. Reboot now. The previous root is kept as $broken."
-echo "/boot is not part of the snapshot: pick a matching kernel in the GRUB menu if needed."
+[ "$restore_boot" -eq 1 ] || echo "/boot is not part of the snapshot: pick a matching kernel in the GRUB menu if needed."
