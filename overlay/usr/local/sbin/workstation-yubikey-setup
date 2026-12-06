@@ -111,13 +111,16 @@ add_line sudo-i "$TOUCH_LINE"
 add_line polkit-1 "$TOUCH_LINE"
 add_line gdm-password "$PIN_LINE"
 
-# polkit's sandboxed helper cannot see the hidraw device otherwise
+# polkit's sandboxed helper cannot see the hidraw device otherwise;
+# with DevicePolicy=strict it also needs the random devices (pam_u2f builds its challenge from /dev/urandom)
 mkdir -p "$(dirname "$OVERRIDE")"
 cat > "$OVERRIDE" <<'EOF'
 [Service]
 PrivateDevices=no
 DevicePolicy=strict
 DeviceAllow=/dev/null rw
+DeviceAllow=/dev/urandom r
+DeviceAllow=/dev/random r
 DeviceAllow=char-hidraw rw
 EOF
 

@@ -204,7 +204,7 @@ repository. The two-key paths are not verified on hardware.
 | Keyboard layout at the LUKS prompt | not checked ⚠️ |
 | `sudo` with the key | OK (touch prompt) |
 | GDM login with the key, lock on unplug | OK (reported by the maintainer) |
-| `pkexec` / polkit with the key | **fails**: asks for the password even with the key plugged in. No `pam_u2f` or helper lines in the journal; the `u2f.conf` drop-in is loaded; a reboot did not change it. Cause unknown ⚠️ |
+| `pkexec` / polkit with the key | OK after a fix: the helper drop-in also needs the random devices (see below) |
 | `gpg --card-status`, `ssh-add -L` | OK: OpenPGP auth key (RSA) and PIV 9A (ecdsa) are listed; SSH login to GitHub works (which key signed was not checked) |
 | Wi-Fi, first-boot Flatpak, sound, microphone, Bluetooth, suspend/resume | not tested ⚠️ |
 | Snapshot and `workstation-rollback` | not tested ⚠️ |
@@ -213,6 +213,7 @@ repository. The two-key paths are not verified on hardware.
 
 Problems found:
 - The `pkexec` binary was missing from the image: the package list had only `polkitd`. Fixed by adding `pkexec`.
+- The polkit helper could not use the key: with `PrivateDevices=no` and `DevicePolicy=strict`, the drop-in allowed only `/dev/null` and hidraw, so `pam_u2f` could not read `/dev/urandom` for its challenge (`set_cdh: Failed to generate challenge`). Fixed by `DeviceAllow=/dev/urandom r` and `/dev/random r` in the drop-in. A `pam_u2f` `debug` option writes to the helper socket and hangs the dialog; use `debug_file=` with an existing file if you need a log.
 - After an interrupted installer run, the target stayed mounted and `/dev/mapper/cryptroot` stayed open; both had to be released by hand. At the end of a successful run the cleanup printed `remove ioctl on cryptroot failed: Device or resource busy` and the mapping also had to be closed by hand. The installer cleanup needs a fix (settle udev, retry the close).
 
 ## If something goes wrong

@@ -202,7 +202,7 @@ hardveren nincsenek ellenőrizve.
 | Billentyűzetkiosztás a LUKS-kérdésnél | nem ellenőrzött ⚠️ |
 | `sudo` kulccsal | rendben (érintés-kérés) |
 | GDM belépés kulccsal, zárolás kihúzáskor | rendben (a karbantartó jelzése) |
-| `pkexec` / polkit kulccsal | **nem működik**: kulcs bedugva is jelszót kér. Nincs `pam_u2f` vagy helper sor a naplóban; az `u2f.conf` drop-in be van töltve; az újraindítás nem változtatott. Az ok ismeretlen ⚠️ |
+| `pkexec` / polkit kulccsal | javítás után rendben: a helper drop-inben a random eszközök is kellenek (lásd lent) |
 | `gpg --card-status`, `ssh-add -L` | rendben: az OpenPGP auth kulcs (RSA) és a PIV 9A (ecdsa) is listázva; GitHub SSH belépés működik (hogy melyik kulcs írt alá, nem ellenőriztük) |
 | Wi-Fi, első boot Flatpak, hang, mikrofon, Bluetooth, suspend/resume | nem tesztelt ⚠️ |
 | Snapshot és `workstation-rollback` | nem tesztelt ⚠️ |
@@ -211,6 +211,7 @@ hardveren nincsenek ellenőrizve.
 
 Talált hibák:
 - A `pkexec` binárist nem tartalmazta a kép: a csomaglistában csak a `polkitd` volt. Javítva a `pkexec` csomag hozzáadásával.
+- A polkit helper nem tudta használni a kulcsot: `PrivateDevices=no` és `DevicePolicy=strict` mellett a drop-in csak a `/dev/null`-t és a hidraw-t engedte, ezért a `pam_u2f` nem tudta olvasni a `/dev/urandom`-ot a challenge-hez (`set_cdh: Failed to generate challenge`). Javítva: `DeviceAllow=/dev/urandom r` és `/dev/random r` a drop-inben. A `pam_u2f` `debug` opciója a helper socketjére ír, és lefagyasztja az ablakot; naplóhoz használj `debug_file=` opciót egy már létező fájllal.
 - Megszakított telepítőfutás után a cél csatolva maradt és a `/dev/mapper/cryptroot` nyitva; mindkettőt kézzel kellett felszabadítani. Sikeres futás végén a takarítás `remove ioctl on cryptroot failed: Device or resource busy` hibát írt, és a mappinget ekkor is kézzel kellett lezárni. A telepítő takarítását javítani kell (udev settle, a lezárás újrapróbálása).
 
 ## Ha valami elromlik
