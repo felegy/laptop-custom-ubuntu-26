@@ -92,6 +92,19 @@ recovery key, but not to the same place.
 
 `dd`, `bmaptool` and manual partition resizing are not needed: the installer partitions the whole disk.
 
+### One stick instead of two
+
+`scripts/make-usb.sh` builds one 16 GB stick: the verified, unmodified Ubuntu 26.04.1 Live ISO plus an ext4 partition `WSPAYLOAD`
+with the installer files (`make usb-image` builds the same layout as a disk image for testing, without root):
+
+```bash
+sudo bash scripts/make-usb.sh --device /dev/sdX                    # erases the stick; payload from output/ or --from DIR
+sudo bash scripts/make-usb.sh --update-payload --device /dev/sdX   # replace only the payload
+```
+
+Boot the stick (UEFI, F12), choose **Try Ubuntu**, mount `WSPAYLOAD` and run `install.sh` from there. Details, safety checks, test status and
+what is not verified on real hardware: [docs/INSTALL.md](docs/INSTALL.md#one-stick-method-single-16-gb-stick).
+
 ## First boot
 
 1. LUKS: FIDO2 PIN, then touch. Without a key, after about 10 seconds (⚠️ not tested in CI) a password prompt appears: enter the recovery key.

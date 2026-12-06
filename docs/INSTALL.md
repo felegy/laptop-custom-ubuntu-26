@@ -13,10 +13,94 @@ Live USB, partitions the disk, encrypts it and extracts `rootfs.tar.zst`.
 ## What you need
 
 - 2 × YubiKey 5 (FIDO2), both with a FIDO2 PIN set
-- 1 USB stick for the Ubuntu 26.04 Desktop Live system (at least 8 GB)
-- 1 second USB stick formatted as **ext4 or exFAT** for the installer files (at least 4 GB)
+- **One-stick method:** one USB stick of 16 GB or more (see the next section), **or two-stick method:**
+  - 1 USB stick for the Ubuntu 26.04 Desktop Live system (at least 8 GB)
+  - 1 second USB stick formatted as **ext4 or exFAT** for the installer files (at least 4 GB)
 - Paper and a pen for the recovery key, and offline storage for the LUKS header backup
 - Network (Wi-Fi or USB-C Ethernet) is useful, but not required for the installation
+
+## One-stick method (single 16 GB stick)
+
+`scripts/make-usb.sh` builds **one** stick: the unmodified, signature-verified Ubuntu 26.04.1 desktop Live
+ISO plus an ext4 partition labelled `WSPAYLOAD` that holds the installer files. The two-stick method
+below stays available and is documented in the sections that follow.
+
+> ⚠️ The script is tested on disk images and in QEMU (see "What was tested"). A real `--device` write and a
+> boot on the laptop have **not** been verified yet.
+
+### Building the stick (on another Linux computer)
+
+1. Make or download the payload (`make rootfs`, or the `ubuntu-workstation-rootfs` CI artifact). The script reads
+   `output/` by default, or `--from DIR`. It copies exactly `rootfs.tar.zst install.sh selftest.sh packages.manifest SHA256SUMS`
+   and nothing else (never `test.img`, `recovery.key`, `test-install.sh`). A downloaded artifact is treated as data: it is
+   checked with `sha256sum` and never executed.
+2. Tools on the build computer: `curl gpg sha256sum sfdisk mkfs.ext4 debugfs e2fsck dd lsblk findmnt blockdev cmp`
+   (packages `curl gnupg fdisk e2fsprogs util-linux`). The script lists missing tools before it does anything.
+3. Find the stick: `lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN,RM`. It must be a **whole USB disk** (for example `/dev/sdb`, not `/dev/sdb1`).
+4. Write it (this **erases the stick**; root is needed only for this step):
+   ```bash
+   sudo bash scripts/make-usb.sh --device /dev/sdX
+   ```
+   The script downloads `ubuntu-26.04.1-desktop-amd64.iso` (cached in `cache/`, git-ignored, resumable), verifies the
+   `SHA256SUMS.gpg` signature against the pinned Ubuntu CD Image signing key
+   (`8439 38DF 228D 22F7 B374 2BC0 D94A A3F0 EFE2 1092`), then the ISO checksum against both the signed list and the value pinned in
+   the script. Any mismatch stops it; there is no option to skip the check. It then shows the stick (model, serial, size, partitions)
+   and asks you to type the full device path. There is no `--yes` flag.
+   It refuses: partitions, non-USB or non-removable disks, the disk of the running system, anything mounted or in use, and a stick that is too small
+   (ISO + payload + 512 MiB margin). After writing it reads everything back from the stick and checks the ISO data, the partition table and
+   the payload checksums.
+5. To test without a stick: `scripts/make-usb.sh --image cache/usb.img` (no root; same layout, default 15 GB sparse file) or `make usb-image`.
+6. Check an existing stick or image at any time: `sudo bash scripts/make-usb.sh --check --device /dev/sdX` (or `--check --image FILE`).
+
+### Replacing only the payload
+
+After a new `make rootfs`:
+
+```bash
+sudo bash scripts/make-usb.sh --update-payload --device /dev/sdX
+```
+
+This works only on a stick made by this script (4 partitions, partition 4 labelled `WSPAYLOAD`, the pinned ISO). It never deletes a
+`luks-header-*.img` silently: if one is on the stick, it stops and tells you to move it first. It also stops on any unknown file.
+
+### Layout and partition table
+
+The ISO is a hybrid image with its own GPT: partition 1 (ISO9660), 2 (EFI image), 3 (a 300 KiB gap). Written to a larger stick, its
+backup GPT is not at the end of the disk, so the script relocates it (`sfdisk --relocate gpt-bak-std`) and appends partition 4
+(`WSPAYLOAD`, ext4, 1 MiB aligned, up to the end of the stick). Only the protective-MBR size fields and the GPT sectors change; the ISO
+data and the boot code are byte-identical (checked by the script after writing).
+
+### Using the stick
+
+1. Boot the stick on the laptop (UEFI, **F12**). Ubuntu's boot menu starts the live system. If the Ubuntu installer window opens, close it
+   and choose **Try Ubuntu**. **Do not install.**
+2. Set the keyboard to Hungarian and open a terminal (see section 3 below).
+3. Mount the payload partition and run the installer from it (every tool `install.sh` needs is in the desktop ISO's package manifests:
+   `cryptsetup`, `btrfs-progs`, `dosfstools`, `zstd`, `fdisk`, `util-linux`, `e2fsprogs`, `tar`):
+   ```bash
+   findmnt -no TARGET -S LABEL=WSPAYLOAD || { sudo mkdir -p /mnt/ws && sudo mount -o rw /dev/disk/by-label/WSPAYLOAD /mnt/ws; }
+   cd "$(findmnt -no TARGET -S LABEL=WSPAYLOAD)"        # /media/ubuntu/WSPAYLOAD if the desktop mounted it, else /mnt/ws
+   sha256sum -c SHA256SUMS
+   lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN                 # find the target NVMe; the stick has TRAN=usb
+   sudo bash ./install.sh /dev/nvme0n1
+   ```
+   The installer cannot select the stick by accident: it refuses disks that are mounted (the stick is), and it refuses disks
+   smaller than 20 GiB (a 16 GB stick is). A larger stick is still protected by the "in use" check and by the serial confirmation.
+4. Continue with the prompts in section 5. The LUKS header backup is written **next to `install.sh`**, i.e. onto the `WSPAYLOAD` partition.
+5. After the installation, in the same Live session: copy `luks-header-<host>.img` to offline storage (not where the recovery key is),
+   then delete it from the stick (`sudo rm`). Flash memory cannot be erased reliably by deleting a file: treat the stick as sensitive until
+   it is rewritten completely with `make-usb.sh --device`.
+
+### What was tested
+
+Automated (on a disk image, no root): the signature and checksum verification, the table relocation, ISO data identical apart from the table,
+payload read-back, `--update-payload`, refusals (tampered payload, missing file, LUKS header present, wrong image, wrong pins), and a QEMU/OVMF
+boot of the image as a USB drive with and without Secure Boot, twice each (`make test-usb`, `make test-usb-secureboot`). Each boot ran 8 minutes: the firmware started the
+stick, GRUB and the kernel ran and the Ubuntu boot splash was showing (screenshots in `cache/shots`); the partition table was identical before and after every boot, and
+`make-usb.sh --check` passed afterwards. Without KVM the live desktop is **not** reached in that time, so the tests do not show the desktop or a mounted `WSPAYLOAD`.
+Not verified: writing to a real stick (`--device`, including all device refusals, which need a real USB disk), booting a real stick on the laptop,
+mounting `WSPAYLOAD` and running `install.sh` inside the live session, and whether the live session leaves the partition table alone on real hardware
+(in QEMU the table was compared before and after each boot).
 
 ## 1. Preparation on another computer
 
@@ -33,7 +117,7 @@ ykman fido access change-pin     # sets the PIN if there is none; changes it if 
 - After **8 wrong attempts** the PIN is locked. The counter is shared by disk unlock and login.
 - Choose a PIN you can type easily at the boot prompt. Use letters and digits only.
 
-### 1.2 Installer files on the second USB stick
+### 1.2 Installer files on the second USB stick (two-stick method only)
 
 After a fresh `make rootfs`, or after downloading the `ubuntu-workstation-rootfs` artifact from the
 GitHub workflow, copy **only these files** from the `output/` directory:
@@ -51,7 +135,7 @@ cd /media/$USER/<PENDRIVE>
 sha256sum -c SHA256SUMS          # every line must say OK
 ```
 
-### 1.3 Ubuntu 26.04 Live USB
+### 1.3 Ubuntu 26.04 Live USB (two-stick method only)
 
 Download the Ubuntu 26.04 Desktop ISO, verify its checksum, and write it to the first USB stick with a
 tool such as Startup Disk Creator or `dd`. This applies to the Ubuntu ISO, not to our image.
@@ -96,7 +180,7 @@ The two USB sticks appear as `sda`/`sdb` with `TRAN` = `usb`. **Do not choose th
 
 ## 5. Installation
 
-Insert the second USB stick (the file manager mounts it), then:
+With the one-stick method you are already in the `WSPAYLOAD` directory (see above). With the two-stick method, insert the second USB stick (the file manager mounts it), then:
 
 ```bash
 cd /media/$USER/<PENDRIVE>       # the stick's name; "ls /media/$USER/" shows it

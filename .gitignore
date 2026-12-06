@@ -14,3 +14,5 @@ luks-header*.img
 .idea/
 .vscode/
 __pycache__/
+cache/
+*.iso
