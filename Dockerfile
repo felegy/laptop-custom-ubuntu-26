@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-ARG BASE_IMAGE=ubuntu:26.04
+# Set by the Makefile (the digest is pinned there); a direct `docker build` must pass --build-arg BASE_IMAGE=...
+ARG BASE_IMAGE
 
 # ---- yip: pinned release, verified checksum ----
 FROM ${BASE_IMAGE} AS yip

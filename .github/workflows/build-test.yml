@@ -80,7 +80,7 @@ jobs:
         run: |
           mkdir -p ci-meta
           cp output/SHA256SUMS output/packages.manifest ci-meta/
-          docker image inspect --format '{{index .RepoDigests 0}}' ubuntu:26.04 > ci-meta/base-image-digest.txt 2>/dev/null || true
+          docker image inspect --format '{{index .RepoDigests 0}}' "$(make -s print-base-image)" > ci-meta/base-image-digest.txt
           df -h / > ci-meta/disk-usage.txt
 
       - name: Upload metadata

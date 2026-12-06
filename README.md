@@ -49,9 +49,20 @@ Build host notes:
 - The CI artifact is the reference for the installable output; a local build is not byte-identical
   (timestamps, caches, logs and the initrd differ), but the configuration files and binaries are the same.
 
-Reproducibility: the Makefile default is not pinned yet (TODO). Pin the base image digest on the command line:
-`make image BASE_IMAGE=ubuntu@sha256:...`. The yip version and checksum are pinned in the `Dockerfile`.
-apt package versions depend on the build date (see `output/packages.manifest`).
+Reproducibility: the base image is pinned by digest in the `Makefile` (`BASE_IMAGE`). The yip version and
+checksum are pinned in the `Dockerfile`. apt package versions depend on the build date (see
+`output/packages.manifest`).
+
+### Updating the base image
+
+```bash
+docker pull ubuntu:26.04
+docker image inspect --format '{{index .RepoDigests 0}}' ubuntu:26.04
+```
+
+Put the printed `ubuntu@sha256:...` value into `BASE_IMAGE` in the `Makefile`, then run `make check-packages image`
+and the CI workflow. Each CI run records the digest it used in `base-image-digest.txt` (artifact `metadata`).
+A pinned base does not get updates by itself: update the digest on purpose, and test before you merge.
 
 ## CI
 
