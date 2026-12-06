@@ -1,0 +1,9 @@
+# YubiKey: login/sudo (pam_u2f), smartcard (pcscd), management
+libpam-u2f
+pamu2fcfg
+pamtester
+pcscd
+libpcsclite1
+scdaemon
+pinentry-gnome3
+yubikey-manager

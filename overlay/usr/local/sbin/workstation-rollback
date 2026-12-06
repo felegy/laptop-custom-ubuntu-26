@@ -1,0 +1,24 @@
+#!/bin/bash
+# Replace the root subvolume (@) with a writable copy of a snapshot.
+set -euo pipefail
+[ "$(id -u)" -eq 0 ] || { echo "run with sudo" >&2; exit 1; }
+
+if [ $# -ne 1 ]; then
+  echo "usage: workstation-rollback <snapshot-name>"; echo; ls -1 /.snapshots
+  exit 1
+fi
+
+dev="$(findmnt -no SOURCE / | sed 's/\[.*//')"
+top="$(mktemp -d)"
+trap 'umount "$top" 2>/dev/null || true; rmdir "$top" 2>/dev/null || true' EXIT
+mount -o subvolid=5 "$dev" "$top"
+
+[ -d "$top/@snapshots/$1" ] || { echo "no such snapshot: $1" >&2; exit 1; }
+broken="@broken-$(date +%Y%m%d-%H%M%S)"
+mv "$top/@" "$top/$broken"
+if ! btrfs subvolume snapshot "$top/@snapshots/$1" "$top/@"; then
+  mv "$top/$broken" "$top/@"
+  echo "rollback failed, nothing changed" >&2; exit 1
+fi
+echo "Done. Reboot now. The previous root is kept as $broken."
+echo "/boot is not part of the snapshot: pick a matching kernel in the GRUB menu if needed."

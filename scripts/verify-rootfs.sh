@@ -1,0 +1,48 @@
+#!/bin/bash
+# Runs as the last step of the image build.
+set -uo pipefail
+fail=0
+ok()  { echo "  ok    $1"; }
+bad() { echo "  FAIL  $1"; fail=1; }
+check() { local name="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else bad "$name"; fi; }
+
+installed() { [ "$(dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null)" = installed ]; }
+
+if installed snapd; then bad "snapd is installed"; else ok "no snapd"; fi
+
+while read -r pkg; do
+  installed "$pkg" || bad "package missing: $pkg"
+done < <(grep -hvE '^\s*(#|$)' /usr/share/workstation/packages/*.list)
+
+check "nosnap pin"           grep -q 'Pin-Priority: -10' /etc/apt/preferences.d/nosnap.pref
+check "signed shim"          test -n "$(ls /usr/lib/shim/*.signed* 2>/dev/null)"
+check "signed grub"          test -n "$(ls /usr/lib/grub/x86_64-efi-signed/* 2>/dev/null)"
+check "update-grub restored" test ! -L /usr/sbin/update-grub
+check "no ubuntu user"       sh -c '! id ubuntu'
+check "root locked"          sh -c 'passwd -S root | grep -q " L "'
+check "/etc is 0755"         sh -c '[ "$(stat -c %a /etc)" = 755 ]'
+check "no group/world write" sh -c '! find /etc /usr/local -xdev \( -type f -o -type d \) -perm /022 | grep -q .'
+check "zram config"          test -f /etc/systemd/zram-generator.conf
+check "flatpak timer"        test -L /etc/systemd/system/timers.target.wants/firstboot-flatpak.timer
+check "hu console keymap"    sh -c "zcat /etc/console-setup/cached_UTF-8_del.kmap.gz | grep -qE '^keycode +12 = \\+?U\\+00fc'"
+
+found=0
+for initrd in /boot/initrd.img-*; do
+  [ -f "$initrd" ] || continue
+  found=1
+  list="$(lsinitrd "$initrd")"
+  for pattern in 'libfido2\.so' 'libcryptsetup-token-systemd-fido2' 'systemd-cryptsetup' 'btrfs' 'nvme' 'etc/console-setup/cached_UTF-8_del\.kmap'; do
+    if grep -q -- "$pattern" <<<"$list"; then ok "initrd: $pattern"; else bad "initrd lacks: $pattern"; fi
+  done
+  # Hungarian layout: keycode 12 (US '-') is u-diaeresis
+  kmap="$(lsinitrd -f etc/console-setup/cached_UTF-8_del.kmap "$initrd")"
+  if grep -qE '^keycode +12 = \+?U\+00fc' <<<"$kmap"; then
+    ok "initrd: hu console keymap"
+  else
+    bad "initrd console keymap is not hu (LUKS prompt layout)"
+  fi
+done
+[ "$found" -eq 1 ] || bad "no initrd in /boot"
+
+[ "$fail" -eq 0 ] && echo "rootfs verification passed" || echo "rootfs verification FAILED"
+exit "$fail"

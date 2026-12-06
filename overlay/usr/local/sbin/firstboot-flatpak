@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+grep -vE '^[[:space:]]*(#|$)' /etc/workstation/flatpaks.list \
+  | xargs -r flatpak install --system --noninteractive --or-update flathub
+mkdir -p /var/lib/workstation
+touch /var/lib/workstation/flatpak.done

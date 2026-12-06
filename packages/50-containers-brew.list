@@ -1,0 +1,11 @@
+# rootless containers
+podman
+podman-compose
+uidmap
+passt
+fuse-overlayfs
+# Homebrew prerequisites
+build-essential
+procps
+file
+git

@@ -1,0 +1,1 @@
+DPkg::Pre-Invoke { "if [ -x /usr/local/sbin/workstation-snapshot ]; then /usr/local/sbin/workstation-snapshot apt || echo 'WARNING: btrfs snapshot failed' >&2; fi"; };

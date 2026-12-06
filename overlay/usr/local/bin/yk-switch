@@ -1,0 +1,5 @@
+#!/bin/sh
+# Point the GPG key stubs at the YubiKey that is plugged in now.
+set -eu
+gpg-connect-agent "scd serialno" "learn --force" /bye >/dev/null
+gpg --card-status | grep -E '^(Serial number|General key info)'

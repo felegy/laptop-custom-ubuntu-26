@@ -1,0 +1,30 @@
+name: "boot chain"
+stages:
+  build:
+    - name: "Kernel, dracut, LUKS, GRUB"
+      commands:
+        - |
+          #!/bin/bash
+          set -euo pipefail
+
+          # Must exist before the kernel and dracut are installed:
+          # a host-only initrd would be tailored to the build machine.
+          mkdir -p /etc/dracut.conf.d
+          cat > /etc/dracut.conf.d/90-workstation.conf <<'EOF'
+          hostonly="no"
+          # kbd is installed without keymap data (no /usr/share/keymaps) and there is no
+          # systemd-vconsole-setup unit, so dracut's i18n module installs nothing useful.
+          # console-setup provides the keymap through its cache instead.
+          add_dracutmodules+=" systemd crypt fido2 btrfs console-setup "
+          # libfido2 is dlopen()ed, dracut's dependency scan does not see it
+          install_items+=" /usr/lib/x86_64-linux-gnu/libfido2.so.1 "
+          EOF
+
+          debconf-set-selections <<'EOF'
+          grub-efi-amd64 grub2/update_nvram boolean false
+          grub-efi-amd64 grub-efi/install_devices_empty boolean true
+          grub-efi-amd64 grub2/no_efi_extra_removable boolean false
+          EOF
+
+          grep -hvE '^\s*(#|$)' /usr/share/workstation/packages/10-boot.list \
+            | xargs apt-get install -y --no-install-recommends

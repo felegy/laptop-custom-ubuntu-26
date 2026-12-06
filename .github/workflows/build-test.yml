@@ -29,6 +29,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Check that this ref contains the project
+        run: |
+          test -f Makefile || { echo "::error::no Makefile on this ref (${GITHUB_REF_NAME}); run the workflow on the feature branch"; exit 1; }
+
       - name: Free disk space
         run: |
           df -h /
@@ -47,7 +51,11 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm || echo "::warning::no /dev/kvm, QEMU will use TCG (slow)"
           sudo modprobe -a loop dm_crypt btrfs
-          lsmod | grep -E '^(loop|dm_crypt|btrfs) '
+          loaded="$(lsmod | awk '{print $1}')"
+          for m in loop dm_crypt btrfs; do
+            { grep -qx "$m" <<<"$loaded" || [ -d "/sys/module/$m" ]; } \
+              || { echo "::error::kernel module $m is not available"; exit 1; }
+          done
 
       - name: make check
         run: make check
@@ -68,15 +76,15 @@ jobs:
         run: make test-secureboot
 
       - name: Collect metadata
-        if: always()
+        if: success()
         run: |
           mkdir -p ci-meta
-          cp output/SHA256SUMS output/packages.manifest ci-meta/ 2>/dev/null || true
+          cp output/SHA256SUMS output/packages.manifest ci-meta/
           docker image inspect --format '{{index .RepoDigests 0}}' ubuntu:26.04 > ci-meta/base-image-digest.txt 2>/dev/null || true
           df -h / > ci-meta/disk-usage.txt
 
       - name: Upload metadata
-        if: always()
+        if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: metadata

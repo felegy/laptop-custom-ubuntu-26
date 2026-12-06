@@ -1,0 +1,27 @@
+name: "apt preparation"
+stages:
+  build:
+    - name: "Undo image minimization, block snapd, prepare apt"
+      commands:
+        - |
+          #!/bin/bash
+          set -euo pipefail
+
+          # The container image drops docs and translations; restore them.
+          rm -f /etc/dpkg/dpkg.cfg.d/excludes
+
+          cat > /etc/apt/preferences.d/nosnap.pref <<'EOF'
+          Package: snapd
+          Pin: release a=*
+          Pin-Priority: -10
+          EOF
+
+          apt-get update
+          apt-get -y dist-upgrade
+
+          # Re-unpack what the base image shipped without translations.
+          dpkg-query -W -f='${binary:Package}\n' | xargs apt-get install -y --reinstall --no-install-recommends
+
+          # update-grub cannot probe a container filesystem; the installer runs it for real.
+          dpkg-divert --local --rename --add /usr/sbin/update-grub
+          ln -s /bin/true /usr/sbin/update-grub

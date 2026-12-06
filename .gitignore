@@ -1,0 +1,16 @@
+output/
+*.img
+luks-header*.img
+# key material and archives, never commit
+*.key
+*.tar.zst
+*.gpg
+*.asc
+*.pem
+.env
+# editor and OS files
+.DS_Store
+*.swp
+.idea/
+.vscode/
+__pycache__/

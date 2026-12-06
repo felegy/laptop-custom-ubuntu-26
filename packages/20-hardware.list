@@ -1,0 +1,13 @@
+# Lenovo ThinkPad X1 Carbon Gen 7 (i7-8665U)
+linux-firmware
+intel-microcode
+firmware-sof-signed
+alsa-ucm-conf
+intel-media-va-driver
+mesa-vulkan-drivers
+bluez
+thermald
+power-profiles-daemon
+upower
+fwupd
+systemd-zram-generator
