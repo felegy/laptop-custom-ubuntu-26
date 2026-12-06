@@ -199,16 +199,21 @@ repository. The two-key paths are not verified on hardware.
 |---|---|
 | Interactive installer (single key) | finished; recovery key typed back; LUKS header backup written next to `install.sh` |
 | LUKS unlock with the YubiKey (PIN + touch) | OK, also after a reboot |
-| Boot with the recovery key | not tested ⚠️ |
+| Boot with the recovery key (no YubiKey) | OK (the key was typed at the prompt and the machine booted; the delay before the prompt and the layout used for the dashes were not recorded) |
 | Boot with key #2, `yk-switch` | not tested ⚠️ (no second key) |
 | Keyboard layout at the LUKS prompt | not checked ⚠️ |
 | `sudo` with the key | OK (touch prompt) |
 | GDM login with the key, lock on unplug | OK (reported by the maintainer) |
 | `pkexec` / polkit with the key | OK after a fix: the helper drop-in also needs the random devices (see below) |
 | `gpg --card-status`, `ssh-add -L` | OK: OpenPGP auth key (RSA) and PIV 9A (ecdsa) are listed; SSH login to GitHub works (which key signed was not checked) |
-| Wi-Fi, first-boot Flatpak, sound, microphone, Bluetooth, suspend/resume | not tested ⚠️ |
-| Snapshot and `workstation-rollback` | not tested ⚠️ |
-| Keyring prompts (Brave, VS Code) | not tested ⚠️ |
+| Wi-Fi | OK (in daily use for about half a day) |
+| Bluetooth headset (Beats Solo 4): audio and the headset microphone | OK |
+| Built-in microphone, camera and speakers | OK |
+| First-boot Flatpak install | OK (the apps were installed and usable) |
+| Suspend/resume (`systemctl suspend` and closing the lid) | OK (what was checked after resume: not recorded) |
+| Snapshots: `workstation-snapshot manual` and the apt hook | OK (`…-manual` created on request; an `…-apt` snapshot appeared after `apt install`) |
+| `workstation-rollback` | OK (a marker file created after the snapshot was gone after the rollback and a reboot) |
+| Keyring prompts (Brave, VS Code) | OK (no password prompt) |
 | UEFI boot entries of the machine that ran the installer | not compared before/after ⚠️ |
 
 Problems found:

@@ -197,16 +197,21 @@ hardveren nincsenek ellenőrizve.
 |---|---|
 | Interaktív telepítő (egy kulccsal) | lefutott; a recovery key visszagépelése rendben; a LUKS header mentés az `install.sh` mellé került |
 | LUKS feloldás YubiKey-jel (PIN + érintés) | rendben, újraindítás után is |
-| Boot a recovery key-jel | nem tesztelt ⚠️ |
+| Boot a recovery key-jel (YubiKey nélkül) | rendben (a kulcs begépelhető volt a promptnál és a gép elindult; a prompt előtti késleltetés és a kötőjelhez használt kiosztás nincs rögzítve) |
 | Boot a 2. kulccsal, `yk-switch` | nem tesztelt ⚠️ (nincs 2. kulcs) |
 | Billentyűzetkiosztás a LUKS-kérdésnél | nem ellenőrzött ⚠️ |
 | `sudo` kulccsal | rendben (érintés-kérés) |
 | GDM belépés kulccsal, zárolás kihúzáskor | rendben (a karbantartó jelzése) |
 | `pkexec` / polkit kulccsal | javítás után rendben: a helper drop-inben a random eszközök is kellenek (lásd lent) |
 | `gpg --card-status`, `ssh-add -L` | rendben: az OpenPGP auth kulcs (RSA) és a PIV 9A (ecdsa) is listázva; GitHub SSH belépés működik (hogy melyik kulcs írt alá, nem ellenőriztük) |
-| Wi-Fi, első boot Flatpak, hang, mikrofon, Bluetooth, suspend/resume | nem tesztelt ⚠️ |
-| Snapshot és `workstation-rollback` | nem tesztelt ⚠️ |
-| Keyring kérdések (Brave, VS Code) | nem tesztelt ⚠️ |
+| Wi-Fi | rendben (kb. fél napja használatban) |
+| Bluetooth fejhallgató (Beats Solo 4): hang és a fejhallgató mikrofonja | rendben |
+| Beépített mikrofon, kamera és hangszóró | rendben |
+| Első boot Flatpak telepítés | rendben (az alkalmazások települtek és használhatók) |
+| Suspend/resume (`systemctl suspend` és a fedél lecsukása) | rendben (hogy ébredés után mi lett ellenőrizve, nincs rögzítve) |
+| Snapshotok: `workstation-snapshot manual` és az apt hook | rendben (a `…-manual` kérésre létrejött; `apt install` után `…-apt` snapshot keletkezett) |
+| `workstation-rollback` | rendben (a snapshot után létrehozott jelölőfájl a rollback és az újraindítás után eltűnt) |
+| Keyring kérdések (Brave, VS Code) | rendben (nem kér jelszót) |
 | A telepítőt futtató gép UEFI boot bejegyzései | előtte/utána nem hasonlítva ⚠️ |
 
 Talált hibák:
