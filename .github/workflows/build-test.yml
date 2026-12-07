@@ -75,6 +75,12 @@ jobs:
       - name: make test-secureboot
         run: make test-secureboot
 
+      # Sparse 28 GB images: drop the ones from make test first so the runner keeps enough free space.
+      - name: make test-reinstall (reinstall keeping data, undo, rollback, fault injection)
+        run: |
+          sudo rm -f output/test.img
+          make test-reinstall
+
       - name: Collect metadata
         if: success()
         run: |
