@@ -9,7 +9,7 @@ OUT         ?= output
 PRIV = $(SUDO) $(ENGINE) run --rm --privileged --ipc=host \
        -v /dev:/dev -v /run/udev:/run/udev -v $(CURDIR)/$(OUT):/work
 
-.PHONY: all check check-packages image rootfs test-disk test-image test test-secureboot clean
+.PHONY: all check check-packages image rootfs test-disk test-image test test-secureboot usb-image usb-check test-usb test-usb-secureboot clean
 
 all: rootfs
 
@@ -52,6 +52,31 @@ test: test-disk test-image
 # run after 'make test'
 test-secureboot: test-image
 	$(QEMU) --secure-boot
+
+# One-stick installer image (no root): scripts/make-usb.sh runs in the test image, as an unprivileged user.
+# Needs a payload in $(OUT) (make rootfs) or USB_FROM=<dir inside this repository>. The ISO is cached in cache/.
+USB_IMAGE ?= cache/usb.img
+USB_FROM  ?= $(OUT)
+USB_RUN = $(ENGINE) run --rm --user $(shell id -u):$(shell id -g) -v $(CURDIR):/repo $(TEST_IMAGE) \
+          bash /repo/scripts/make-usb.sh
+
+usb-image: test-image
+	$(USB_RUN) --image /repo/$(USB_IMAGE) --from /repo/$(USB_FROM)
+
+usb-check: test-image
+	$(USB_RUN) --check --image /repo/$(USB_IMAGE)
+
+# Boot the image as a USB drive (QEMU/OVMF, TCG: slow, no /dev/kvm). Works on a copy; screenshots go to cache/shots.
+USB_BOOT = $(ENGINE) run --rm --user $(shell id -u):$(shell id -g) -v $(CURDIR)/cache:/work -v $(CURDIR)/test:/test:ro $(TEST_IMAGE) \
+           python3 /test/boot-usb.py --shots /work/shots
+
+test-usb: usb-image
+	cp --sparse=always $(USB_IMAGE) cache/usb-test.img
+	$(USB_BOOT) --image /work/usb-test.img
+
+test-usb-secureboot: usb-image
+	cp --sparse=always $(USB_IMAGE) cache/usb-test-sb.img
+	$(USB_BOOT) --image /work/usb-test-sb.img --secure-boot
 
 clean:
 	$(SUDO) rm -rf $(OUT)

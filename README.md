@@ -26,6 +26,7 @@ Hungarian version: [docs/HUN/README.md](docs/HUN/README.md).
 | Containers | Rootless podman |
 | Secure Boot | Disabled on the target machine and cannot be changed there; the signed shim/GRUB chain is installed anyway |
 | Updates | Automatic, security only; btrfs snapshot before each apt run |
+| Out of memory | `earlyoom` (kills at ≤ 5% free RAM and ≤ 10% free swap; zram swap alone leaves the desktop frozen for minutes); no `systemd-oomd`, no desktop notifications |
 
 ## Build (Linux + Docker)
 
@@ -92,6 +93,19 @@ recovery key, but not to the same place.
 
 `dd`, `bmaptool` and manual partition resizing are not needed: the installer partitions the whole disk.
 
+### One stick instead of two
+
+`scripts/make-usb.sh` builds one 16 GB stick: the verified, unmodified Ubuntu 26.04.1 Live ISO plus an ext4 partition `WSPAYLOAD`
+with the installer files (`make usb-image` builds the same layout as a disk image for testing, without root):
+
+```bash
+sudo bash scripts/make-usb.sh --device /dev/sdX                    # erases the stick; payload from output/ or --from DIR
+sudo bash scripts/make-usb.sh --update-payload --device /dev/sdX   # replace only the payload
+```
+
+Boot the stick (UEFI, F12), choose **Try Ubuntu**, mount `WSPAYLOAD` and run `install.sh` from there. Details, safety checks, test status and
+what is not verified on real hardware: [docs/INSTALL.md](docs/INSTALL.md#one-stick-method-single-16-gb-stick).
+
 ## First boot
 
 1. LUKS: FIDO2 PIN, then touch. Without a key, after about 10 seconds (⚠️ not tested in CI) a password prompt appears: enter the recovery key.
@@ -111,7 +125,7 @@ recovery key, but not to the same place.
 - [ ] `gpg --card-status` and `ssh-add -L` (RSA and PIV 9A ecdsa) with both keys
 - [ ] Sound, microphone, Wi-Fi, Bluetooth, suspend/resume
 - [ ] `sudo workstation-snapshot manual` and a `workstation-rollback` test
-- [ ] No `snap`; `swapon --show` shows zram
+- [ ] No `snap`; `swapon --show` shows zram; `systemctl is-active earlyoom` prints `active`
 
 ## VS Code (Flatpak)
 

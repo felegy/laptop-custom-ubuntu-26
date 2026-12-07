@@ -1,0 +1,6 @@
+# earlyoom: userspace OOM killer. The system has zram swap and no other OOM protection,
+# so without it the desktop can freeze for minutes before the kernel OOM killer acts.
+# Kills when available RAM <= 5% AND free swap <= 10% (zram fills fast, so both are needed).
+# -r 3600: one memory report per hour in the journal. No -n (desktop notifications need systembus-notify).
+# --avoid/--prefer match the process name (comm, at most 15 characters).
+EARLYOOM_ARGS="-r 3600 -m 5 -s 10 --avoid '^(gnome-shell|Xwayland|gdm-.*|gnome-session.*|systemd.*|pipewire.*|wireplumber|dbus-.*|sshd|polkitd)$' --prefer '^(brave|chrome|chromium|firefox|code|teams-for-linux|electron|Web Content|Isolated Web Co)$'"

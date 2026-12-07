@@ -11,10 +11,89 @@ A telepítő a **teljes céllemezt törli**. Nincs `dd`-zhető lemezkép: a Live
 ## Amire szükséged lesz
 
 - 2 db YubiKey 5 (FIDO2), mindkettőn beállított FIDO2 PIN-nel
-- 1 pendrive az Ubuntu 26.04 Desktop Live rendszerhez (min. 8 GB)
-- 1 második pendrive **ext4 vagy exFAT** fájlrendszerrel a telepítő fájloknak (min. 4 GB)
+- **Egy pendrive-os módszer:** egy 16 GB-os vagy nagyobb pendrive (lásd a következő fejezetet), **vagy kétpendrive-os módszer:**
+  - 1 pendrive az Ubuntu 26.04 Desktop Live rendszerhez (min. 8 GB)
+  - 1 második pendrive **ext4 vagy exFAT** fájlrendszerrel a telepítő fájloknak (min. 4 GB)
 - papír és toll a recovery key-hez, valamint egy offline tároló a LUKS fejléc mentéséhez
 - lehetőleg hálózat (Wi-Fi vagy USB-C Ethernet), de a telepítéshez nem kötelező
+
+## Egy pendrive-os módszer (egyetlen 16 GB-os pendrive)
+
+A `scripts/make-usb.sh` **egyetlen** pendrive-ot készít: a módosítatlan, aláírással ellenőrzött Ubuntu 26.04.1 Desktop Live ISO-t,
+mellé egy `WSPAYLOAD` nevű ext4 partíciót a telepítő fájlokkal. A kétpendrive-os módszer továbbra is működik, a következő
+fejezetek azt írják le.
+
+> ⚠️ A scriptet lemezkép-fájlon és QEMU-ban teszteltük (lásd „Mit teszteltünk”). Valódi `--device` írás és a laptopon való
+> boot még **nincs** ellenőrizve.
+
+### A pendrive elkészítése (egy másik Linux gépen)
+
+1. Készítsd el vagy töltsd le a payloadot (`make rootfs`, vagy az `ubuntu-workstation-rootfs` CI artifact). A script alapból az
+   `output/` mappát olvassa, vagy a `--from MAPPA` megadottat. Pontosan ezt az öt fájlt másolja: `rootfs.tar.zst install.sh selftest.sh packages.manifest SHA256SUMS`
+   (a `test.img`, `recovery.key`, `test-install.sh` soha). A letöltött artifactot adatként kezeli: `sha256sum`-mal ellenőrzi, soha nem futtatja.
+2. Szükséges eszközök a build gépen: `curl gpg sha256sum sfdisk mkfs.ext4 debugfs e2fsck dd lsblk findmnt blockdev cmp`
+   (csomagok: `curl gnupg fdisk e2fsprogs util-linux`). A script bármi előtt kiírja, ha valami hiányzik.
+3. Azonosítsd a pendrive-ot: `lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN,RM`. **Teljes USB lemez** legyen (pl. `/dev/sdb`, nem `/dev/sdb1`).
+4. Írd fel (ez a pendrive-ot **törli**; root csak ehhez a lépéshez kell):
+   ```bash
+   sudo bash scripts/make-usb.sh --device /dev/sdX
+   ```
+   A script letölti az `ubuntu-26.04.1-desktop-amd64.iso`-t (a `cache/` mappába, ami git-ignorált; megszakadt letöltés folytatható), ellenőrzi a
+   `SHA256SUMS.gpg` aláírást a rögzített Ubuntu CD Image aláíró kulccsal (`8439 38DF 228D 22F7 B374 2BC0 D94A A3F0 EFE2 1092`), majd az ISO checksumját az aláírt listával
+   **és** a scriptben rögzített értékkel. Bármilyen eltérésnél leáll; kihagyó kapcsoló nincs. Ezután kiírja a pendrive adatait (típus, sorozatszám, méret, partíciók),
+   és megkéri, hogy gépeld be a teljes eszköz-útvonalat. `--yes` kapcsoló nincs.
+   Elutasítja: a partíciót, a nem USB vagy nem cserélhető lemezt, a futó rendszer lemezét, a csatolt vagy használatban lévő lemezt, és a túl kicsi pendrive-ot
+   (ISO + payload + 512 MiB tartalék). Írás után mindent visszaolvas a pendrive-ról, és ellenőrzi az ISO adatot, a partíciós táblát és a payload checksumokat.
+5. Pendrive nélküli próba: `scripts/make-usb.sh --image cache/usb.img` (nem kell root; ugyanaz az elrendezés, alapból 15 GB-os ritka fájl) vagy `make usb-image`.
+6. Meglévő pendrive vagy lemezkép ellenőrzése bármikor: `sudo bash scripts/make-usb.sh --check --device /dev/sdX` (vagy `--check --image FÁJL`).
+
+### Csak a payload cseréje
+
+Új `make rootfs` után:
+
+```bash
+sudo bash scripts/make-usb.sh --update-payload --device /dev/sdX
+```
+
+Csak a script által készített pendrive-on működik (4 partíció, a 4. címkéje `WSPAYLOAD`, a rögzített ISO). Egy `luks-header-*.img` fájlt soha nem töröl
+csendben: ha van ilyen a pendrive-on, megáll, és szól, hogy előbb vidd el. Bármilyen ismeretlen fájlnál is megáll.
+
+### Elrendezés és partíciós tábla
+
+Az ISO hibrid lemezkép saját GPT-vel: az 1. partíció az ISO9660, a 2. az EFI image, a 3. egy 300 KiB-os rés. Nagyobb pendrive-ra írva a backup GPT nem a lemez
+végén van, ezért a script áthelyezi (`sfdisk --relocate gpt-bak-std`), és hozzáfűzi a 4. partíciót (`WSPAYLOAD`, ext4, 1 MiB-re igazítva, a pendrive végéig).
+Csak a védő MBR mérete és a GPT szektorok változnak; az ISO adat és a boot kód bájtra azonos (a script írás után ellenőrzi).
+
+### A pendrive használata
+
+1. Bootold a pendrive-ot a laptopon (UEFI, **F12**). Az Ubuntu boot menüje elindítja a live rendszert. Ha megnyílik az Ubuntu telepítő ablak, zárd be, és válaszd
+   a **Try Ubuntu** lehetőséget. **Ne telepíts.**
+2. Állítsd a billentyűzetet magyarra, és nyiss terminált (lásd lent a 3. fejezetet).
+3. Csatold a payload partíciót, és onnan futtasd a telepítőt (az `install.sh` minden eszköze szerepel a desktop ISO csomagjegyzékeiben:
+   `cryptsetup`, `btrfs-progs`, `dosfstools`, `zstd`, `fdisk`, `util-linux`, `e2fsprogs`, `tar`):
+   ```bash
+   findmnt -no TARGET -S LABEL=WSPAYLOAD || { sudo mkdir -p /mnt/ws && sudo mount -o rw /dev/disk/by-label/WSPAYLOAD /mnt/ws; }
+   cd "$(findmnt -no TARGET -S LABEL=WSPAYLOAD)"        # /media/ubuntu/WSPAYLOAD, ha az asztal csatolta, különben /mnt/ws
+   sha256sum -c SHA256SUMS
+   lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN                 # a céllemez azonosítása; a pendrive TRAN=usb
+   sudo bash ./install.sh /dev/nvme0n1
+   ```
+   A telepítő véletlenül sem választhatja a pendrive-ot: elutasítja a csatolt lemezt (a pendrive csatolva van), és a 20 GiB-nál kisebbet (egy 16 GB-os pendrive az).
+   Nagyobb pendrive-ot is véd a „használatban van” ellenőrzés és a sorozatszámos megerősítés.
+4. Folytasd az 5. fejezet promptjaival. A LUKS fejléc mentés az **`install.sh` mellé**, azaz a `WSPAYLOAD` partícióra kerül.
+5. Telepítés után, ugyanabban a Live munkamenetben: másold a `luks-header-<host>.img` fájlt **offline tárolóra** (ne a recovery key mellé), majd töröld a pendrive-ról
+   (`sudo rm`). A flash memóriát fájltörléssel nem lehet megbízhatóan törölni: a pendrive-ot kezeld érzékenyként, amíg a `make-usb.sh --device` teljesen újra nem írja.
+
+### Mit teszteltünk
+
+Automatikusan (lemezkép-fájlon, root nélkül): az aláírás- és checksum-ellenőrzés, a tábla áthelyezése, az ISO adat egyezése a tábla kivételével, a payload visszaolvasása,
+az `--update-payload`, az elutasítások (módosított payload, hiányzó fájl, LUKS fejléc a pendrive-on, idegen lemezkép, hibás rögzített értékek), és a lemezkép QEMU/OVMF-es
+USB-boot-ja Secure Boot nélkül és azzal, mindkettő kétszer (`make test-usb`, `make test-usb-secureboot`). Minden boot 8 percig futott: a firmware elindította a pendrive-ot,
+a GRUB és a kernel futott, és az Ubuntu boot képernyő látszott (képernyőképek a `cache/shots` mappában); a partíciós tábla minden boot előtt és után azonos volt, és a
+`make-usb.sh --check` utána hibátlan. KVM nélkül a live asztal ennyi idő alatt **nem** áll fel, ezért a tesztek nem mutatják az asztalt és a csatolt `WSPAYLOAD`-ot.
+Nincs ellenőrizve: valódi pendrive írása (`--device`, az eszköz-elutasítások is, mert ezekhez valódi USB lemez kell), valódi pendrive boot-ja a laptopon,
+a `WSPAYLOAD` csatolása és az `install.sh` futtatása a live rendszerben, és hogy a live munkamenet valódi hardveren békén hagyja-e a partíciós táblát
+(QEMU-ban minden boot előtt és után összehasonlítottuk).
 
 ## 1. Előkészítés egy másik gépen
 
@@ -31,7 +110,7 @@ ykman fido access change-pin     # ha nincs PIN: beállítja; ha van: módosítj
 - A PIN számláló **8 hibás** próbálkozás után letilt, és ez a számláló közös a lemezfeloldás és a login között.
 - Válassz olyan PIN-t, amit a boot prompton gond nélkül begépelsz. A kiosztás magyar, de csak betűk és számok legyenek benne, ékezet nélkül.
 
-### 1.2 Telepítő fájlok a második pendrive-ra
+### 1.2 Telepítő fájlok a második pendrive-ra (csak a kétpendrive-os módszernél)
 
 Egy friss `make rootfs` (vagy a GitHub workflow „ubuntu-workstation-rootfs” artifactja) után másold
 az `output/` mappából **csak ezeket**:
@@ -49,7 +128,7 @@ cd /media/$USER/<PENDRIVE>
 sha256sum -c SHA256SUMS          # minden sor: OK
 ```
 
-### 1.3 Ubuntu 26.04 Live USB
+### 1.3 Ubuntu 26.04 Live USB (csak a kétpendrive-os módszernél)
 
 Töltsd le az Ubuntu 26.04 Desktop ISO-t, ellenőrizd a checksumját, és írd fel az első
 pendrive-ra (például a Startup Disk Creator vagy a `dd` segítségével, ez az ISO-ra vonatkozik, nem a mi image-ünkre).
@@ -94,7 +173,7 @@ A két pendrive `sda`/`sdb` néven, `usb` TRAN értékkel látszik. Ezeket **ne*
 
 ## 5. Telepítés
 
-Dugd be a második pendrive-ot (a fájlkezelő felcsatolja), majd:
+Az egy pendrive-os módszernél már a `WSPAYLOAD` mappában vagy (lásd fent). A kétpendrive-os módszernél dugd be a második pendrive-ot (a fájlkezelő felcsatolja), majd:
 
 ```bash
 cd /media/$USER/<PENDRIVE>       # a pendrive neve; ls /media/$USER/ megmutatja
@@ -182,7 +261,7 @@ Enter: a telepítő újrapróbálja. Hiba esetén a telepítő leállítja a fol
 - [ ] `gpg --card-status`, `ssh-add -L` (RSA és PIV 9A ecdsa), mindkét kulccsal
 - [ ] hang, mikrofon, Wi-Fi, Bluetooth, suspend/resume
 - [ ] `sudo workstation-snapshot manual` és egy `workstation-rollback` próba
-- [ ] `snap` nincs, `swapon --show` zramot mutat
+- [ ] `snap` nincs, `swapon --show` zramot mutat; `systemctl is-active earlyoom` → `active`
 - [ ] TTY (Ctrl+Alt+F3): magyar kiosztás, belépés jelszóval
 
 ## 9. Hardveres teszt napló

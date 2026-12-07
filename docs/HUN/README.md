@@ -20,6 +20,7 @@ YubiKey 5 a lemezfeloldáshoz, loginhoz, sudóhoz, GPG-hez és SSH-hoz.
 | Konténer | rootless podman |
 | Secure Boot | a célgépen kikapcsolva, a BIOS-beállítás nem módosítható; az aláírt shim/GRUB lánc ettől függetlenül telepítve van |
 | Frissítés | automatikus, csak security; apt előtt btrfs snapshot |
+| Memóriaelfogyás | `earlyoom` (öl, ha a szabad RAM ≤ 5% és a szabad swap ≤ 10%; csak zram swappal a desktop percekre befagyhat); nincs `systemd-oomd`, nincs asztali értesítés |
 
 ## Build (Linux + Docker)
 
@@ -85,6 +86,19 @@ kerül: vidd offline tárolóra a recovery key-jel együtt (de ne ugyanoda).
 
 `dd` / `bmaptool` és partíció-növelés nem kell: a telepítő a teljes lemezt particionálja.
 
+### Egy pendrive kettő helyett
+
+A `scripts/make-usb.sh` egy 16 GB-os pendrive-ot készít: az ellenőrzött, módosítatlan Ubuntu 26.04.1 Live ISO-t és mellé egy `WSPAYLOAD` ext4 partíciót
+a telepítő fájlokkal (a `make usb-image` ugyanezt az elrendezést lemezkép-fájlként, root nélkül készíti el teszthez):
+
+```bash
+sudo bash scripts/make-usb.sh --device /dev/sdX                    # törli a pendrive-ot; a payload az output/ mappából vagy --from MAPPA
+sudo bash scripts/make-usb.sh --update-payload --device /dev/sdX   # csak a payload cseréje
+```
+
+Bootold a pendrive-ot (UEFI, F12), válaszd a **Try Ubuntu**-t, csatold a `WSPAYLOAD`-ot, és onnan futtasd az `install.sh`-t. A részletek, a biztonsági
+ellenőrzések, a tesztek állapota és a valódi hardveren nem ellenőrzött részek: [TELEPITES.md](TELEPITES.md#egy-pendrive-os-módszer-egyetlen-16-gb-os-pendrive).
+
 ## Első boot
 
 1. LUKS: FIDO2 PIN, majd érintés. Kulcs nélkül kb. 10 mp után (⚠️ CI nem teszteli) jelszómező: recovery key.
@@ -104,7 +118,7 @@ kerül: vidd offline tárolóra a recovery key-jel együtt (de ne ugyanoda).
 - [ ] `gpg --card-status`, `ssh-add -L` (RSA és PIV 9A ecdsa), mindkét kulccsal
 - [ ] hang, mikrofon, Wi-Fi, Bluetooth, suspend/resume
 - [ ] `sudo workstation-snapshot manual` és egy `workstation-rollback` próba
-- [ ] `snap` nincs, `swapon --show` zramot mutat
+- [ ] `snap` nincs, `swapon --show` zramot mutat; `systemctl is-active earlyoom` → `active`
 
 ## VS Code (Flatpak)
 
