@@ -35,12 +35,18 @@ for initrd in /boot/initrd.img-*; do
   [ -f "$initrd" ] || continue
   found=1
   list="$(lsinitrd "$initrd")"
-  for pattern in 'libfido2\.so' 'libcryptsetup-token-systemd-fido2' 'systemd-cryptsetup' 'btrfs' 'nvme' 'etc/console-setup/cached_UTF-8_del\.kmap'; do
+  for pattern in 'libfido2\.so' 'libcryptsetup-token-systemd-fido2' 'systemd-cryptsetup' 'btrfs' 'nvme'; do
     if grep -q -- "$pattern" <<<"$list"; then ok "initrd: $pattern"; else bad "initrd lacks: $pattern"; fi
   done
-  # Hungarian layout: keycode 12 (US '-') is u-diaeresis
-  kmap="$(lsinitrd -f etc/console-setup/cached_UTF-8_del.kmap "$initrd")"
-  if grep -qE '^keycode +12 = \+?U\+00fc' <<<"$kmap"; then
+  # Hungarian layout: keycode 12 (US '-') is u-diaeresis. The keymap is the console-setup cache
+  # (cached_UTF-8_del.kmap) or, when setupcon judges the cache stale (equal mtimes after an image
+  # export or a tar extract), a freshly generated etc/console-setup/tmpkbd.*: both are the same keymap.
+  hu=0
+  while read -r kf; do
+    kmap="$(lsinitrd -f "$kf" "$initrd")"
+    if grep -qE '^keycode +12 = \+?U\+00fc' <<<"$kmap"; then hu=1; break; fi
+  done < <(grep -oE 'etc/console-setup/(cached_UTF-8_del\.kmap|tmpkbd\.[A-Za-z0-9]+)' <<<"$list")
+  if [ "$hu" -eq 1 ]; then
     ok "initrd: hu console keymap"
   else
     bad "initrd console keymap is not hu (LUKS prompt layout)"

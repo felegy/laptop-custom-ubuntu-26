@@ -203,6 +203,7 @@ fault_case() { # $1 = fault point, $2 = image name; leaves the image attached to
   part_raw_hash > "$img.parts0"
   WS_TEST_FAULT="$f" reinstall > "$img.out" 2>&1; rc=$?
   check "fault $f: the run fails" [ "$rc" -ne 0 ]
+  check "fault $f: it failed AT the injected fault, not earlier" grep -q "injected fault at $f" "$img.out"
 }
 assert_still_v1() { # $1 = label ; image attached, mapping closed
   open_top ro
@@ -250,6 +251,7 @@ fresh_copy ri-v1.img ri-f5.img
 attach ri-f5.img
 WS_TEST_FAULT=after-boot-copy WS_TEST_NO_AUTOREVERT=1 reinstall > ri-f5.out 2>&1; rc=$?
 check "recover case: the run fails and the revert is skipped" [ "$rc" -ne 0 ]
+check "recover case: it failed at the injected fault" grep -q "injected fault at after-boot-copy" ri-f5.out
 open_top ro
 check "recover case: the interrupted state is really there (@.old exists)" bash -c "subvol_list | grep -qx '@.old'"
 close_top
