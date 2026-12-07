@@ -305,6 +305,79 @@ Problems found:
 - The polkit helper could not use the key: with `PrivateDevices=no` and `DevicePolicy=strict`, the drop-in allowed only `/dev/null` and hidraw, so `pam_u2f` could not read `/dev/urandom` for its challenge (`set_cdh: Failed to generate challenge`). Fixed by `DeviceAllow=/dev/urandom r` and `/dev/random r` in the drop-in. A `pam_u2f` `debug` option writes to the helper socket and hangs the dialog; use `debug_file=` with an existing file if you need a log.
 - After an interrupted installer run, the target stayed mounted and `/dev/mapper/cryptroot` stayed open; both had to be released by hand. At the end of a successful run the cleanup printed `remove ioctl on cryptroot failed: Device or resource busy` and the mapping also had to be closed by hand. The installer cleanup needs a fix (settle udev, retry the close).
 
+## 10. Reinstall, keeping your data (`install.sh --reinstall`)
+
+Use this to move an installed machine to a newer rootfs (for example a new release or a fixed image) **without** wiping `/home`.
+Only the root subvolume `@` is replaced. Kept as they are: the LUKS container with all key slots (YubiKeys, recovery key),
+the partition table, and the subvolumes `@home`, `@flatpak`, `@log`, `@snapshots`. The kernel, initrd and GRUB in `/boot` and the ESP are regenerated.
+A fresh install (sections 1 to 8) is for an empty or unwanted disk; a reinstall refuses any disk whose layout differs from this project's (there is no force option).
+
+### 10.1 Always start with a dry run
+
+Boot the stick, mount `WSPAYLOAD`, and run (replace the device; `lsblk -o NAME,SIZE,MODEL,SERIAL` identifies it):
+
+```bash
+sudo bash ./install.sh --reinstall --dry-run /dev/nvme0n1
+```
+
+You unlock the disk like at boot: FIDO2 PIN and touch, or type the recovery key at the passphrase prompt. A dry run writes nothing:
+the LUKS mapping is opened read-only, the partitions are set read-only (`blockdev --setro`, restored afterwards) and the filesystems are mounted read-only.
+It prints the plan: layout, LUKS UUID, subvolumes, free space and the extra disk use (the old root stays in a snapshot), the user (UID, GID, groups), what will be carried over,
+the old and the new release, and the **"not carried over" report** (manually installed packages that are not in `packages.manifest`, and `/etc` files that differ from the original install). The report is only information; nothing is reinstalled for you.
+The real run prints the same plan before it asks anything.
+
+### 10.2 The real run
+
+```bash
+sudo bash ./install.sh --reinstall /dev/nvme0n1
+```
+
+Typed confirmations (there is no `--yes`): the device path, then the user name. Extra confirmations: `battery` if the machine is not on AC power,
+`downgrade` if the new release is older than the installed one. Nothing prints the recovery key or any passphrase.
+
+What happens, in order:
+1. Preflight: layout, free space (unpacked rootfs + 2 GiB while the old root still exists), exactly one regular user, no nested subvolumes inside `@`, `SHA256SUMS` verified.
+2. A read-only snapshot `@snapshots/<YYYYmmdd-HHMMSS>-pre-reinstall` of the old root, with tar backups of `/boot` and the ESP inside it (`var/lib/workstation/pre-reinstall/`), plus a state file next to it.
+3. The new root is built as `@.new`: the data subvolumes are never mounted writable, `/boot` and the ESP are not touched. The user is recreated with the same name, UID, GID, shell, groups, sub-UID/GID ranges and password hash (`passwd`, `shadow` and `group` are not copied), the whitelist below is carried over, the YubiKey PAM setup is re-applied if it was enabled, initrds are built, and the root is verified.
+4. Critical section (short): `@` → `@.old`, `@.new` → `@`, `/boot` replaced, GRUB installed (removable path plus NVRAM entry), boot chain verified. If anything fails here, the script reverts by itself and prints exact recovery commands.
+5. `@.old` is deleted. The snapshot stays.
+
+Carried over: `/etc/machine-id`, `/etc/hostname`, `/etc/ssh/ssh_host_*`, NetworkManager system connections, `/var/lib/bluetooth`, the AccountsService user file and icon, `/etc/u2f_mappings`,
+the systemd linger file of the user, and `/var/lib/NetworkManager/secret_key`. Replaced (regenerated): fstab, crypttab, `/etc/default/grub.d/95-luks.cfg`, hosts, resolv.conf and everything else in `/etc`.
+Not carried: other `/etc` changes you made by hand and extra apt packages (see the report; redo them), the YubiKey state directory (it is rebuilt).
+Good to know: `dconf` user settings in your home override the new system defaults, so some new defaults will not show. Homebrew lives in your home and is not rebuilt for a newer release.
+**Snapshots made before the reinstall do not match `/boot` afterwards.** Only the `pre-reinstall` snapshot comes with matching `/boot` and ESP backups, and `workstation-rollback` restores them for it (it asks first).
+
+### 10.3 After a reinstall: first-boot checklist
+
+Have the recovery key at hand: the Live ISO may not be able to use the FIDO2 token (not confirmed on the real stick), and every unlock with the keys needs PIN and touch.
+- [ ] boot, unlock with the YubiKey (PIN + touch) and, once, with the recovery key
+- [ ] login with the password, and with the key and PIN; `sudo true` with and without the key; `pkexec true`; screen lock on key removal
+- [ ] `systemctl --failed` is empty; `journalctl -u firstboot-flatpak` shows a successful or idempotent run (the service is safe to run again)
+- [ ] Wi-Fi connects without a new password; Bluetooth devices are still paired; SSH host key unchanged (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`)
+- [ ] your files and settings in `/home` are intact
+
+### 10.4 If it fails or the result is bad
+
+- Failure before the swap: the script deletes `@.new` and its snapshot; the system is exactly as before.
+- Failure inside the critical section: it reverts automatically. If that fails too, it prints commands; from the Live USB, `sudo bash ./install.sh --reinstall --recover /dev/nvme0n1` reverts from the state file (it refuses to start a new reinstall while `@.new`, `@.old` or an unfinished state exists).
+- The reinstall finished but the new system does not boot or is wrong: `sudo bash ./install.sh --reinstall --undo /dev/nvme0n1` from the Live USB. It prints its plan, asks for the same two confirmations, makes the snapshot `@` again (the failed root is kept as `@broken-<time>`), restores `/boot` and the ESP from the tars and verifies the boot chain. It refuses if the snapshot is gone. Files you changed in `@home` since the reinstall stay changed.
+- If the new system boots but you want the old root: `sudo workstation-rollback <time>-pre-reinstall` (answer yes to restoring `/boot` and the ESP).
+
+### 10.5 Cleaning up
+
+Keep the `pre-reinstall` snapshot until you have used the new system for a while (at least a week of normal use is a sensible default). It costs the space of whatever changed in `@` since. Then delete it, together with its state file (this also removes the undo option):
+
+```bash
+sudo btrfs subvolume delete /.snapshots/<YYYYmmdd-HHMMSS>-pre-reinstall && sudo rm -f /.snapshots/<YYYYmmdd-HHMMSS>-pre-reinstall.state
+sudo btrfs subvolume list / | grep broken    # an @broken-* root left by --undo or rollback; delete it from the top level the same way
+```
+
+### 10.6 What is tested
+
+`make test-reinstall` (needs sudo and a privileged container; a long run without KVM) installs v1, plants markers in every subvolume, and checks: a dry run changes no byte of the image; layout, free-space and non-loop refusals; injected faults (after the snapshot, before the swap, after the rename, after the `/boot` copy) leave `/boot`, the ESP, the data subvolumes and the LUKS header as they were (phase-A faults even bit-for-bit on the `/boot` and ESP partitions); `--recover`; the real reinstall (LUKS header, UUIDs and partition table identical; data subvolumes identical by a manifest of path, owner, mode and content; v2 marker in the new `@`; the snapshot holds v1; user UID, GID, groups and hash; the carried files); `--undo`. Then it boots in QEMU/OVMF: the reinstalled system with and without Secure Boot, a rollback with the real `workstation-rollback` followed by a boot (v1 marker, `/boot` equal to the backup), the undone image, and the image after a fault.
+**Not tested automatically:** the typed confirmations and the battery/downgrade prompts (interactive), the unlock with a real YubiKey and the FIDO2 token plugin in the Live ISO, touch in PAM, GDM login with the key, and any run on the real NVMe and firmware (UEFI boot entries).
+
 ## If something goes wrong
 
 See the "Recovery" section of the [README](../README.md): PAM errors, lock-out, a broken update, a lost YubiKey.

@@ -31,6 +31,7 @@ make image            # image + verify-rootfs
 make rootfs           # output/: rootfs.tar.zst, SHA256SUMS, packages.manifest, install.sh, selftest.sh
 make test             # telepítés virtuális lemezre + QEMU boot (sudo, KVM ajánlott)
 make test-secureboot  # a make test után
+make test-reinstall   # reinstall/undo/hibainjektálás + QEMU bootok (sudo, hosszú)
 ```
 
 A `make test` privilegizált konténert futtat loop és device-mapper eszközökkel. Ugyanazt az
@@ -99,6 +100,17 @@ sudo bash scripts/make-usb.sh --update-payload --device /dev/sdX   # csak a payl
 Bootold a pendrive-ot (UEFI, F12), válaszd a **Try Ubuntu**-t, csatold a `WSPAYLOAD`-ot, és onnan futtasd az `install.sh`-t. A részletek, a biztonsági
 ellenőrzések, a tesztek állapota és a valódi hardveren nem ellenőrzött részek: [TELEPITES.md](TELEPITES.md#egy-pendrive-os-módszer-egyetlen-16-gb-os-pendrive).
 
+### Újratelepítés az adatok megtartásával
+
+`install.sh --reinstall` csak a gyökeret (`@`) cseréli; a LUKS kulcsok, a partíciós tábla, a `@home`, `@flatpak`, `@log` és `@snapshots` megmarad.
+Mindig `--dry-run`-nal kezdd (semmit nem ír), az éles futás begépelt eszköz- és felhasználónév-megerősítést kér, előtte `…-pre-reinstall` snapshot készül a `/boot` és az ESP mentésével,
+hiba esetén `--recover`, a kész, de rossz eredményre `--undo`. Részletek, ellenőrzőlista, takarítás és a tesztek állapota: [TELEPITES.md](TELEPITES.md#10-újratelepítés-az-adatok-megtartásával-installsh---reinstall).
+
+```bash
+sudo bash ./install.sh --reinstall --dry-run /dev/nvme0n1
+sudo bash ./install.sh --reinstall /dev/nvme0n1
+```
+
 ## Első boot
 
 1. LUKS: FIDO2 PIN, majd érintés. Kulcs nélkül kb. 10 mp után (⚠️ CI nem teszteli) jelszómező: recovery key.
@@ -146,7 +158,7 @@ sudo sed -i '/# workstation-yubikey$/d' /mnt/etc/pam.d/{sudo,sudo-i,gdm-password
 (a nem létező fájlt hagyd ki a listából).
 
 **Elrontott frissítés:** `ls /.snapshots`, `sudo workstation-rollback <név>`, reboot.
-A `/boot` nincs a snapshotban: ha kell, válassz régebbi kernelt a GRUB menüben.
+A `/boot` nincs a snapshotban: ha kell, válassz régebbi kernelt a GRUB menüben. A `pre-reinstall` snapshotnál a rollback a `/boot`-ot és az ESP-t is visszaállítja (rákérdez).
 
 **YubiKey elveszett:** töröld a regisztrációját a LUKS-ból (`sudo systemd-cryptenroll /dev/nvme0n1p3` listázza
 a slotokat, az elveszett kulcs slotját `--wipe-slot=N`-nel). Új kulcs regisztrálásához dugd be, majd futtasd:

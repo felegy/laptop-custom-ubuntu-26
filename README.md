@@ -37,6 +37,7 @@ make image            # image + verify-rootfs
 make rootfs           # output/: rootfs.tar.zst, SHA256SUMS, packages.manifest, install.sh, selftest.sh
 make test             # install onto a virtual disk + QEMU boot (sudo, KVM recommended)
 make test-secureboot  # run after make test
+make test-reinstall   # reinstall / undo / fault injection + QEMU boots (sudo, long)
 ```
 
 `make test` runs a privileged container with loop and device-mapper devices. It uses the same
@@ -106,6 +107,18 @@ sudo bash scripts/make-usb.sh --update-payload --device /dev/sdX   # replace onl
 Boot the stick (UEFI, F12), choose **Try Ubuntu**, mount `WSPAYLOAD` and run `install.sh` from there. Details, safety checks, test status and
 what is not verified on real hardware: [docs/INSTALL.md](docs/INSTALL.md#one-stick-method-single-16-gb-stick).
 
+### Reinstall, keeping your data
+
+`install.sh --reinstall` replaces only the root subvolume (`@`); the LUKS keys, partition table, `@home`, `@flatpak`, `@log` and `@snapshots` stay.
+Always start with `--dry-run` (writes nothing). The real run asks you to type the device path and the user name, takes a `…-pre-reinstall` snapshot with `/boot` and ESP backups first,
+reverts itself on failure (`--recover` if that fails), and `--undo` goes back after a finished but bad reinstall. Details, first-boot checklist, cleanup and test status:
+[docs/INSTALL.md](docs/INSTALL.md#10-reinstall-keeping-your-data-installsh---reinstall).
+
+```bash
+sudo bash ./install.sh --reinstall --dry-run /dev/nvme0n1
+sudo bash ./install.sh --reinstall /dev/nvme0n1
+```
+
 ## First boot
 
 1. LUKS: FIDO2 PIN, then touch. Without a key, after about 10 seconds (⚠️ not tested in CI) a password prompt appears: enter the recovery key.
@@ -153,7 +166,7 @@ sudo sed -i '/# workstation-yubikey$/d' /mnt/etc/pam.d/{sudo,sudo-i,gdm-password
 ```
 (Leave out any file that does not exist.)
 
-**Broken update:** `ls /.snapshots`, then `sudo workstation-rollback <name>`, then reboot.
+**Broken update:** `ls /.snapshots`, then `sudo workstation-rollback <name>`, then reboot. For a `pre-reinstall` snapshot the rollback also offers to restore `/boot` and the ESP.
 `/boot` is not part of the snapshot: if needed, select an older kernel in the GRUB menu.
 
 **Lost YubiKey:** remove its LUKS enrollment (`sudo systemd-cryptenroll /dev/nvme0n1p3` lists the slots;

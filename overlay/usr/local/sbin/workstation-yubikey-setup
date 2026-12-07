@@ -4,6 +4,9 @@
 #
 #   sudo workstation-yubikey-setup            enroll two keys, test, enable
 #   sudo workstation-yubikey-setup --disable  remove everything it enabled
+#   workstation-yubikey-setup --reapply       non-interactive: re-create the PAM lines, polkit drop-in and
+#                                             udev rule from the existing /etc/u2f_mappings (used by
+#                                             install.sh --reinstall, inside the chroot; no key needed)
 set -euo pipefail
 
 ORIGIN=pam://workstation
@@ -20,7 +23,12 @@ TESTSVC=/etc/pam.d/workstation-u2f-test
 die() { echo "ERROR: $*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "run with sudo"
 
-reload() { systemctl daemon-reload; udevadm control --reload; }
+# In a chroot /run is the host's: a reload would hit the Live system, not the target.
+reload() {
+  if systemd-detect-virt --chroot --quiet 2>/dev/null; then return 0; fi
+  [ -d /run/systemd/system ] || return 0   # systemd is not running (container, early boot)
+  systemctl daemon-reload; udevadm control --reload
+}
 
 disable() {
   for f in sudo sudo-i gdm-password polkit-1; do
@@ -33,6 +41,67 @@ disable() {
 }
 
 if [ "${1:-}" = --disable ]; then disable; exit 0; fi
+
+add_line() { # file, line
+  local f="/etc/pam.d/$1" line="$2" tmp
+  [ -f "$f" ] || return 0
+  grep -q '^@include common-auth' "$f" || die "$f has no '@include common-auth'"
+  [ -f "$STATE/$1.orig" ] || cp -a "$f" "$STATE/$1.orig"
+  sed -i "/$MARK\$/d" "$f"
+  tmp="$(mktemp)"
+  awk -v l="$line" '/^@include common-auth/ && !done { print l; done=1 } { print }' "$f" > "$tmp"
+  cat "$tmp" > "$f"; rm -f "$tmp"
+}
+
+# Validate every target first, then write; shared by the interactive flow and --reapply.
+apply_pam() {
+  local f
+  mkdir -p "$STATE"
+  if [ ! -f /etc/pam.d/polkit-1 ]; then
+    [ -f /usr/lib/pam.d/polkit-1 ] || die "no polkit-1 PAM file found"
+    grep -q '^@include common-auth' /usr/lib/pam.d/polkit-1 || die "/usr/lib/pam.d/polkit-1 has no '@include common-auth'; nothing was changed"
+  fi
+  for f in sudo sudo-i polkit-1 gdm-password; do
+    [ -f "/etc/pam.d/$f" ] || continue
+    grep -q '^@include common-auth' "/etc/pam.d/$f" || die "/etc/pam.d/$f has no '@include common-auth'; nothing was changed"
+  done
+  if [ ! -f /etc/pam.d/polkit-1 ]; then
+    cp /usr/lib/pam.d/polkit-1 /etc/pam.d/polkit-1
+    touch "$STATE/created-polkit"
+  fi
+  add_line sudo "$TOUCH_LINE"
+  add_line sudo-i "$TOUCH_LINE"
+  add_line polkit-1 "$TOUCH_LINE"
+  add_line gdm-password "$PIN_LINE"
+}
+
+write_dropins() {
+  # polkit's sandboxed helper cannot see the hidraw device otherwise;
+  # with DevicePolicy=strict it also needs the random devices (pam_u2f builds its challenge from /dev/urandom)
+  mkdir -p "$(dirname "$OVERRIDE")" "$(dirname "$UDEV")"
+  cat > "$OVERRIDE" <<'EOF'
+[Service]
+PrivateDevices=no
+DevicePolicy=strict
+DeviceAllow=/dev/null rw
+DeviceAllow=/dev/urandom r
+DeviceAllow=/dev/random r
+DeviceAllow=char-hidraw rw
+EOF
+  cat > "$UDEV" <<'EOF'
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="1050/*", RUN+="/usr/bin/loginctl lock-sessions"
+EOF
+}
+
+if [ "${1:-}" = --reapply ]; then
+  [ -s "$MAP" ] || die "--reapply needs a non-empty $MAP"
+  [ -e /usr/lib/x86_64-linux-gnu/security/pam_u2f.so ] || [ -e /lib/security/pam_u2f.so ] || die "pam_u2f.so is not installed"
+  apply_pam
+  write_dropins
+  reload
+  echo "YubiKey PAM configuration re-applied from the existing mapping (nothing was enrolled)."
+  exit 0
+fi
 
 user="${SUDO_USER:-}"
 [ -n "$user" ] && [ "$user" != root ] || die "run via sudo from your own account"
@@ -84,49 +153,8 @@ read -rp "Swap back: plug in ONLY YubiKey #1 and press Enter. "
 test_key || { restore; die "YubiKey #1 failed; mapping restored, PAM was not changed"; }
 rm -f "$prev"
 
-if [ ! -f /etc/pam.d/polkit-1 ]; then
-  [ -f /usr/lib/pam.d/polkit-1 ] || die "no polkit-1 PAM file found"
-  cp /usr/lib/pam.d/polkit-1 /etc/pam.d/polkit-1
-  touch "$STATE/created-polkit"
-fi
-
-add_line() { # file, line
-  local f="/etc/pam.d/$1" line="$2" tmp
-  [ -f "$f" ] || return 0
-  grep -q '^@include common-auth' "$f" || die "$f has no '@include common-auth'"
-  [ -f "$STATE/$1.orig" ] || cp -a "$f" "$STATE/$1.orig"
-  sed -i "/$MARK\$/d" "$f"
-  tmp="$(mktemp)"
-  awk -v l="$line" '/^@include common-auth/ && !done { print l; done=1 } { print }' "$f" > "$tmp"
-  cat "$tmp" > "$f"; rm -f "$tmp"
-}
-
-for f in sudo sudo-i polkit-1 gdm-password; do
-  [ -f "/etc/pam.d/$f" ] || continue
-  grep -q '^@include common-auth' "/etc/pam.d/$f" || die "/etc/pam.d/$f has no '@include common-auth'; nothing was changed"
-done
-
-add_line sudo "$TOUCH_LINE"
-add_line sudo-i "$TOUCH_LINE"
-add_line polkit-1 "$TOUCH_LINE"
-add_line gdm-password "$PIN_LINE"
-
-# polkit's sandboxed helper cannot see the hidraw device otherwise;
-# with DevicePolicy=strict it also needs the random devices (pam_u2f builds its challenge from /dev/urandom)
-mkdir -p "$(dirname "$OVERRIDE")"
-cat > "$OVERRIDE" <<'EOF'
-[Service]
-PrivateDevices=no
-DevicePolicy=strict
-DeviceAllow=/dev/null rw
-DeviceAllow=/dev/urandom r
-DeviceAllow=/dev/random r
-DeviceAllow=char-hidraw rw
-EOF
-
-cat > "$UDEV" <<'EOF'
-ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="1050/*", RUN+="/usr/bin/loginctl lock-sessions"
-EOF
+apply_pam
+write_dropins
 reload
 
 cat <<'EOF'

@@ -298,6 +298,79 @@ Talált hibák:
 - A polkit helper nem tudta használni a kulcsot: `PrivateDevices=no` és `DevicePolicy=strict` mellett a drop-in csak a `/dev/null`-t és a hidraw-t engedte, ezért a `pam_u2f` nem tudta olvasni a `/dev/urandom`-ot a challenge-hez (`set_cdh: Failed to generate challenge`). Javítva: `DeviceAllow=/dev/urandom r` és `/dev/random r` a drop-inben. A `pam_u2f` `debug` opciója a helper socketjére ír, és lefagyasztja az ablakot; naplóhoz használj `debug_file=` opciót egy már létező fájllal.
 - Megszakított telepítőfutás után a cél csatolva maradt és a `/dev/mapper/cryptroot` nyitva; mindkettőt kézzel kellett felszabadítani. Sikeres futás végén a takarítás `remove ioctl on cryptroot failed: Device or resource busy` hibát írt, és a mappinget ekkor is kézzel kellett lezárni. A telepítő takarítását javítani kell (udev settle, a lezárás újrapróbálása).
 
+## 10. Újratelepítés az adatok megtartásával (`install.sh --reinstall`)
+
+Akkor használd, ha egy már telepített gépet új rootfs-re akarsz vinni (pl. új kiadás vagy javított kép), **a `/home` törlése nélkül**.
+Csak a gyökér subvolume (`@`) cserélődik. Megmarad: a LUKS konténer az összes kulcsslottal (YubiKey-k, recovery key), a partíciós tábla,
+valamint a `@home`, `@flatpak`, `@log`, `@snapshots` subvolume. A kernel, az initrd és a GRUB a `/boot`-ban és az ESP-n újra létrejön.
+A tiszta telepítés (1–8. fejezet) üres vagy már nem kellő lemezre való; az újratelepítés visszautasítja azt a lemezt, amelynek az elrendezése eltér (nincs kényszerítő kapcsoló).
+
+### 10.1 Mindig dry-runnal kezdd
+
+Bootold a pendrive-ot, csatold a `WSPAYLOAD`-ot, és futtasd (cseréld az eszközt; az `lsblk -o NAME,SIZE,MODEL,SERIAL` azonosítja):
+
+```bash
+sudo bash ./install.sh --reinstall --dry-run /dev/nvme0n1
+```
+
+A lemezt úgy oldod fel, mint bootkor: FIDO2 PIN és érintés, vagy a recovery key beírása a jelszóprompton. A dry-run semmit nem ír:
+a LUKS mapping csak olvasható, a partíciók csak olvashatóra vannak állítva (`blockdev --setro`, utána visszaállítva), a fájlrendszerek csak olvashatóan csatoltak.
+Kiírja a tervet: elrendezés, LUKS UUID, subvolume-ok, szabad hely és a plusz lemezhasználat (a régi gyökér egy snapshotban marad), a felhasználó (UID, GID, csoportok), mi kerül átvitelre,
+a régi és az új kiadás, valamint a **„nem vittük át” jelentést** (kézzel telepített csomagok, amelyek nincsenek a `packages.manifest`-ben, és az eredeti telepítéstől eltérő `/etc` fájlok). A jelentés csak tájékoztat; semmit nem telepít helyetted.
+Az éles futás kérdés előtt ugyanezt a tervet írja ki.
+
+### 10.2 Az éles futás
+
+```bash
+sudo bash ./install.sh --reinstall /dev/nvme0n1
+```
+
+Begépelt megerősítések (nincs `--yes`): az eszköz útvonala, majd a felhasználónév. További megerősítés: `battery`, ha a gép nincs hálózati áramon,
+és `downgrade`, ha az új kiadás régebbi a telepítettnél. Semmi nem írja ki a recovery key-t vagy jelszót.
+
+A sorrend:
+1. Előellenőrzés: elrendezés, szabad hely (kicsomagolt rootfs + 2 GiB, amíg a régi gyökér még megvan), pontosan egy normál felhasználó, nincs beágyazott subvolume `@`-ban, az `SHA256SUMS` ellenőrzése.
+2. A régi gyökérről csak olvasható snapshot: `@snapshots/<ÉÉÉÉHHNN-ÓÓPPMM>-pre-reinstall`, benne a `/boot` és az ESP tar mentése (`var/lib/workstation/pre-reinstall/`), mellette egy állapotfájl.
+3. Az új gyökér `@.new` néven épül: az adat-subvolume-ok sosem csatolódnak írhatóan, a `/boot`-hoz és az ESP-hez nem nyúl. A felhasználó ugyanazzal a névvel, UID-del, GID-del, shellel, csoportokkal, sub-UID/GID tartományokkal és jelszó-hash-sel jön létre újra (a `passwd`, `shadow`, `group` nem másolódik), az alábbi lista átkerül, a YubiKey PAM beállítás újra érvényesül, ha be volt kapcsolva, az initrd-k elkészülnek, a gyökér ellenőrzésre kerül.
+4. Kritikus szakasz (rövid): `@` → `@.old`, `@.new` → `@`, a `/boot` cseréje, GRUB telepítése (removable útvonal és NVRAM bejegyzés), a boot lánc ellenőrzése. Ha itt bármi elromlik, a script magától visszaállít, és kiírja a pontos helyreállító parancsokat.
+5. Az `@.old` törlődik. A snapshot marad.
+
+Átvitelre kerül: `/etc/machine-id`, `/etc/hostname`, `/etc/ssh/ssh_host_*`, a NetworkManager rendszerkapcsolatok, `/var/lib/bluetooth`, az AccountsService felhasználói fájl és ikon, `/etc/u2f_mappings`,
+a felhasználó systemd linger fájlja és a `/var/lib/NetworkManager/secret_key`. Újragenerálódik: fstab, crypttab, `/etc/default/grub.d/95-luks.cfg`, hosts, resolv.conf és minden más az `/etc`-ben.
+Nem kerül át: a kézzel módosított többi `/etc` fájl és a további apt csomagok (lásd a jelentést; csináld újra), a YubiKey állapotkönyvtár (újraépül).
+Jó tudni: a home-ban lévő `dconf` felhasználói beállítások felülírják az új rendszer alapértékeit, ezért néhány új alapérték nem látszik. A Homebrew a home-ban van, és nem épül újra új kiadásra.
+**A reinstall előtt készült snapshotok utána nem illenek a `/boot`-hoz.** Csak a `pre-reinstall` snapshothoz tartozik megfelelő `/boot` és ESP mentés, és a `workstation-rollback` ezt visszaállítja (előtte rákérdez).
+
+### 10.3 Újratelepítés után: első boot ellenőrzőlista
+
+Legyen kéznél a recovery key: a Live ISO nem biztos, hogy tudja használni a FIDO2 tokent (a valódi pendrive-on nem igazolt), és minden kulcsos feloldáshoz PIN és érintés kell.
+- [ ] boot, feloldás YubiKey-jel (PIN + érintés), és egyszer a recovery key-jel is
+- [ ] belépés jelszóval, és kulccsal + PIN-nel; `sudo true` kulccsal és anélkül; `pkexec true`; zárolás a kulcs kihúzásakor
+- [ ] a `systemctl --failed` üres; a `journalctl -u firstboot-flatpak` sikeres vagy idempotens futást mutat (a szolgáltatás újrafuttatása biztonságos)
+- [ ] a Wi-Fi új jelszó nélkül csatlakozik; a Bluetooth eszközök párosítva maradtak; az SSH host kulcs változatlan (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`)
+- [ ] a `/home`-ban lévő fájlok és beállítások épek
+
+### 10.4 Ha elromlik vagy rossz az eredmény
+
+- Hiba a csere előtt: a script törli az `@.new`-t és a snapshotot; a rendszer pontosan olyan, mint előtte.
+- Hiba a kritikus szakaszban: magától visszaállít. Ha ez is hibázik, parancsokat ír ki; a Live USB-ről a `sudo bash ./install.sh --reinstall --recover /dev/nvme0n1` az állapotfájlból állít vissza (új reinstallt nem indít, amíg `@.new`, `@.old` vagy befejezetlen állapot létezik).
+- A reinstall lefutott, de az új rendszer nem bootol vagy rossz: Live USB-ről `sudo bash ./install.sh --reinstall --undo /dev/nvme0n1`. Kiírja a tervét, ugyanazt a két megerősítést kéri, a snapshotból újra `@` lesz (a hibás gyökér `@broken-<idő>` néven megmarad), a `/boot` és az ESP a tarokból visszaáll, és ellenőrzi a boot láncot. Elutasít, ha a snapshot már nincs meg. A reinstall óta a `@home`-ban módosított fájlok módosítva maradnak.
+- Ha az új rendszer bootol, de a régi gyökeret akarod: `sudo workstation-rollback <idő>-pre-reinstall` (a `/boot` és az ESP visszaállítására válaszolj igennel).
+
+### 10.5 Takarítás
+
+A `pre-reinstall` snapshotot tartsd meg, amíg egy ideig használtad az új rendszert (egy hét normál használat ésszerű alap). Annyi helyet foglal, amennyi az `@`-ban azóta változott. Utána töröld az állapotfájlával együtt (ez az undo lehetőséget is megszünteti):
+
+```bash
+sudo btrfs subvolume delete /.snapshots/<ÉÉÉÉHHNN-ÓÓPPMM>-pre-reinstall && sudo rm -f /.snapshots/<ÉÉÉÉHHNN-ÓÓPPMM>-pre-reinstall.state
+sudo btrfs subvolume list / | grep broken    # az --undo vagy a rollback után maradt @broken-* gyökér; ugyanígy töröld a top szintről
+```
+
+### 10.6 Mi van tesztelve
+
+A `make test-reinstall` (sudo és privilegizált konténer kell; KVM nélkül hosszú) telepít egy v1-et, jelölőket tesz minden subvolume-ba, és ellenőrzi: a dry-run egyetlen bájtot sem változtat a képen; elrendezés-, szabad hely- és nem-loop elutasítás; a beinjektált hibák (snapshot után, csere előtt, átnevezés után, a `/boot` másolása után) után a `/boot`, az ESP, az adat-subvolume-ok és a LUKS fejléc olyan, mint előtte (az A fázis hibáinál a `/boot` és az ESP partíció akár bitre azonos); `--recover`; az éles reinstall (LUKS fejléc, UUID-k és partíciós tábla azonos; az adat-subvolume-ok azonosak egy út, tulajdonos, jogosultság és tartalom manifest szerint; v2 jelölő az új `@`-ban; a snapshot a v1-et tartalmazza; a felhasználó UID, GID, csoportjai és hash-e; az átvitt fájlok); `--undo`. Utána QEMU/OVMF bootok: az újratelepített rendszer Secure Boottal és anélkül, rollback a valódi `workstation-rollback`-kel és utána boot (v1 jelölő, a `/boot` azonos a mentéssel), a visszavont kép, és a hiba utáni kép.
+**Automatikusan nem tesztelt:** a begépelt megerősítések és a battery/downgrade promptok (interaktívak), a feloldás valódi YubiKey-jel és a FIDO2 token plugin a Live ISO-n, az érintés a PAM-ban, a GDM belépés kulccsal, és minden futás a valódi NVMe-n és firmware-en (UEFI boot bejegyzések).
+
 ## Ha valami elromlik
 
 Lásd a [README](README.md) „Helyreállítás” részét: PAM hiba, kizárás, elrontott frissítés, elveszett YubiKey.
