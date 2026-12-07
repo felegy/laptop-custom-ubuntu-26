@@ -9,7 +9,7 @@ OUT         ?= output
 PRIV = $(SUDO) $(ENGINE) run --rm --privileged --ipc=host \
        -v /dev:/dev -v /run/udev:/run/udev -v $(CURDIR)/$(OUT):/work
 
-.PHONY: all check check-packages image rootfs test-disk test-image test test-secureboot test-reinstall usb-image usb-check test-usb test-usb-secureboot clean
+.PHONY: all check check-packages image rootfs test-disk test-image test test-secureboot test-reinstall test-migrate usb-image usb-check test-usb test-usb-secureboot clean
 
 all: rootfs
 
@@ -73,6 +73,10 @@ test-reinstall: rootfs test-image
 	echo "== boot: after --undo (v1 marker, original /boot)"; $(RQEMU) --disk /work/ri-undo.img --smbios expect-version=v1 --smbios boot-manifest=$$V1_BOOT_HASH; \
 	echo "== boot: after a fault before the swap (v1 still bootable)"; $(RQEMU) --disk /work/ri-fault.img --smbios expect-version=v1 --smbios boot-manifest=$$V1_BOOT_HASH; \
 	echo "test-reinstall: all steps passed"
+
+# workstation-migrate-home against fixture trees (fake ssh, no real home). Unprivileged, in the test container.
+test-migrate: test-image
+	$(ENGINE) run --rm --user $(shell id -u):$(shell id -g) -v $(CURDIR):/repo:ro $(TEST_IMAGE) bash /repo/scripts/test-migrate-home.sh
 
 # One-stick installer image (no root): scripts/make-usb.sh runs in the test image, as an unprivileged user.
 # Needs a payload in $(OUT) (make rootfs) or USB_FROM=<dir inside this repository>. The ISO is cached in cache/.

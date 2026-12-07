@@ -373,6 +373,10 @@ sudo btrfs subvolume delete /.snapshots/<YYYYmmdd-HHMMSS>-pre-reinstall && sudo 
 sudo btrfs subvolume list / | grep broken    # an @broken-* root left by --undo or rollback; delete it from the top level the same way
 ```
 
+### 10.5a Moving your home to another machine
+
+A reinstall keeps `@home` on the same machine. To move your data to a different (new) machine, see [MIGRATION.md](MIGRATION.md).
+
 ### 10.6 What is tested
 
 `make test-reinstall` (needs sudo and a privileged container; a long run without KVM) installs v1, plants markers in every subvolume, and checks: a dry run changes no byte of the image; layout, free-space and non-loop refusals; injected faults (after the snapshot, before the swap, after the rename, after the `/boot` copy) leave `/boot`, the ESP, the data subvolumes and the LUKS header as they were (phase-A faults even bit-for-bit on the `/boot` and ESP partitions); `--recover`; the real reinstall (LUKS header, UUIDs and partition table identical; data subvolumes identical by a manifest of path, owner, mode and content; v2 marker in the new `@`; the snapshot holds v1; user UID, GID, groups and hash; the carried files); `--undo`. Then it boots in QEMU/OVMF: the reinstalled system with and without Secure Boot, a rollback with the real `workstation-rollback` followed by a boot (v1 marker, `/boot` equal to the backup), the undone image, and the image after a fault.

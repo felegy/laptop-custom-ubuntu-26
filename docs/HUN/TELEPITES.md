@@ -366,6 +366,10 @@ sudo btrfs subvolume delete /.snapshots/<ÉÉÉÉHHNN-ÓÓPPMM>-pre-reinstall &&
 sudo btrfs subvolume list / | grep broken    # az --undo vagy a rollback után maradt @broken-* gyökér; ugyanígy töröld a top szintről
 ```
 
+### 10.5a A home átvitele másik gépre
+
+Az újratelepítés ugyanazon a gépen megtartja az `@home`-ot. Ha az adataidat másik (új) gépre viszed, lásd [MIGRACIO.md](MIGRACIO.md).
+
 ### 10.6 Mi van tesztelve
 
 A `make test-reinstall` (sudo és privilegizált konténer kell; KVM nélkül hosszú) telepít egy v1-et, jelölőket tesz minden subvolume-ba, és ellenőrzi: a dry-run egyetlen bájtot sem változtat a képen; elrendezés-, szabad hely- és nem-loop elutasítás; a beinjektált hibák (snapshot után, csere előtt, átnevezés után, a `/boot` másolása után) után a `/boot`, az ESP, az adat-subvolume-ok és a LUKS fejléc olyan, mint előtte (az A fázis hibáinál a `/boot` és az ESP partíció akár bitre azonos); `--recover`; az éles reinstall (LUKS fejléc, UUID-k és partíciós tábla azonos; az adat-subvolume-ok azonosak egy út, tulajdonos, jogosultság és tartalom manifest szerint; v2 jelölő az új `@`-ban; a snapshot a v1-et tartalmazza; a felhasználó UID, GID, csoportjai és hash-e; az átvitt fájlok); `--undo`. Utána QEMU/OVMF bootok: az újratelepített rendszer Secure Boottal és anélkül, rollback a valódi `workstation-rollback`-kel és utána boot (v1 jelölő, a `/boot` azonos a mentéssel), a visszavont kép, és a hiba utáni kép.

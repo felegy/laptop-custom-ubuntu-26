@@ -25,6 +25,7 @@ bash-completion
 less
 nano
 openssh-client
+rsync
 pciutils
 usbutils
 rfkill

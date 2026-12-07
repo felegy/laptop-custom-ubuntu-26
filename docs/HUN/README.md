@@ -100,6 +100,11 @@ sudo bash scripts/make-usb.sh --update-payload --device /dev/sdX   # csak a payl
 Bootold a pendrive-ot (UEFI, F12), válaszd a **Try Ubuntu**-t, csatold a `WSPAYLOAD`-ot, és onnan futtasd az `install.sh`-t. A részletek, a biztonsági
 ellenőrzések, a tesztek állapota és a valódi hardveren nem ellenőrzött részek: [TELEPITES.md](TELEPITES.md#egy-pendrive-os-módszer-egyetlen-16-gb-os-pendrive).
 
+### A home átvitele új gépre
+
+A `workstation-migrate-home` a régi gép csak olvasható btrfs snapshotjából húzza le a home-ot SSH-n át (rsync, alapból próbafutás, semmit sem töröl, a felülírt fájlokról backup készül).
+Menet, kizárási lista és ami nincs a home-ban: [MIGRACIO.md](MIGRACIO.md). Teszt: `make test-migrate`.
+
 ### Újratelepítés az adatok megtartásával
 
 `install.sh --reinstall` csak a gyökeret (`@`) cseréli; a LUKS kulcsok, a partíciós tábla, a `@home`, `@flatpak`, `@log` és `@snapshots` megmarad.

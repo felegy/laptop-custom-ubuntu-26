@@ -107,6 +107,11 @@ sudo bash scripts/make-usb.sh --update-payload --device /dev/sdX   # replace onl
 Boot the stick (UEFI, F12), choose **Try Ubuntu**, mount `WSPAYLOAD` and run `install.sh` from there. Details, safety checks, test status and
 what is not verified on real hardware: [docs/INSTALL.md](docs/INSTALL.md#one-stick-method-single-16-gb-stick).
 
+### Migrating your home to a new machine
+
+`workstation-migrate-home` pulls your home from a read-only btrfs snapshot on the old machine over SSH (rsync, dry run by default, nothing deleted, overwritten files backed up).
+Procedure, exclude list and what is not in the home: [docs/MIGRATION.md](docs/MIGRATION.md). Test: `make test-migrate`.
+
 ### Reinstall, keeping your data
 
 `install.sh --reinstall` replaces only the root subvolume (`@`); the LUKS keys, partition table, `@home`, `@flatpak`, `@log` and `@snapshots` stay.
