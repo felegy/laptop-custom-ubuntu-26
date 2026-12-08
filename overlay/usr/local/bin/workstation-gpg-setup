@@ -38,49 +38,63 @@ brew bundle --file="$BREWFILE"
 
 mkdir -p "$HOME/.gnupg"
 chmod 700 "$HOME/.gnupg"
-put "$HOME/.gnupg/scdaemon.conf" <<'EOF'
+# pcsc-shared: share the card with pcscd. disable-application piv: if the agent switches to the PIV
+# applet, the OpenPGP PIN is lost and every SSH connection asks for the PIN again (SSH uses the OpenPGP auth key).
+put "$HOME/.gnupg/scdaemon.conf" <<'EOF2'
 disable-ccid
+pcsc-shared
 pcsc-driver /usr/lib/x86_64-linux-gnu/libpcsclite.so.1
-EOF
-put "$HOME/.gnupg/gpg-agent.conf" <<'EOF'
+disable-application piv
+EOF2
+put "$HOME/.gnupg/gpg-agent.conf" <<'EOF2'
 enable-ssh-support
 pinentry-program /usr/bin/pinentry-gnome3
 default-cache-ttl 600
 max-cache-ttl 7200
-EOF
+EOF2
+# no-autostart: another gpg (for example the system gpg 2.4) must not start its own agent
+touch "$HOME/.gnupg/gpg.conf"
+grep -qx 'no-autostart' "$HOME/.gnupg/gpg.conf" || echo 'no-autostart' >> "$HOME/.gnupg/gpg.conf"
 
-# exactly one agent: the brew one
-systemctl --user mask gpg-agent.socket gpg-agent-ssh.socket gpg-agent-extra.socket \
-  gpg-agent-browser.socket gcr-ssh-agent.socket gcr-ssh-agent.service
-
-put "$HOME/.config/systemd/user/gpg-agent-brew.service" <<EOF
-[Unit]
-Description=gpg-agent (Homebrew) with SSH support
-
+# The systemd socket activation of the system units stays; drop-ins make the Homebrew GnuPG the one
+# that is started (in GnuPG 2.5 --deprecated-supervised is the old --supervised).
+# gpg-agent-ssh.socket sets SSH_AUTH_SOCK in the systemd user environment itself.
+BREW_PREFIX="$(brew --prefix)"
+put "$HOME/.config/systemd/user/gpg-agent.service.d/brew.conf" <<EOF2
 [Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=$(brew --prefix)/bin/gpgconf --launch gpg-agent
-ExecStop=$(brew --prefix)/bin/gpgconf --kill gpg-agent
+ExecStart=
+ExecStart=$BREW_PREFIX/bin/gpg-agent --deprecated-supervised
+ExecReload=
+ExecReload=$BREW_PREFIX/bin/gpgconf --reload gpg-agent
+EOF2
+put "$HOME/.config/systemd/user/dirmngr.service.d/brew.conf" <<EOF2
+[Service]
+ExecStart=
+ExecStart=$BREW_PREFIX/bin/dirmngr --deprecated-supervised --honor-http-proxy
+ExecReload=
+ExecReload=$BREW_PREFIX/bin/gpgconf --reload dirmngr
+EOF2
 
-[Install]
-WantedBy=default.target
-EOF
-put "$HOME/.config/environment.d/20-ssh-agent.conf" <<'EOF'
-SSH_AUTH_SOCK=${XDG_RUNTIME_DIR}/gnupg/S.gpg-agent.ssh
-EOF
+# An earlier version of this script masked the gpg-agent sockets and ran a oneshot unit: undo that.
+systemctl --user unmask gpg-agent.socket gpg-agent-ssh.socket gpg-agent-extra.socket gpg-agent-browser.socket 2>/dev/null || true
+systemctl --user disable --now gpg-agent-brew.service 2>/dev/null || true
+rm -f "$HOME/.config/systemd/user/gpg-agent-brew.service" "$HOME/.config/environment.d/20-ssh-agent.conf"
+# neither the GNOME keyring SSH agent nor OpenSSH's ssh-agent.socket may take SSH_AUTH_SOCK
+systemctl --user mask gcr-ssh-agent.socket gcr-ssh-agent.service ssh-agent.socket
 
 systemctl --user daemon-reload
 systemctl --user stop gpg-agent.service gcr-ssh-agent.service 2>/dev/null || true
 gpgconf --kill all || true
-systemctl --user enable gpg-agent-brew.service
-systemctl --user restart gpg-agent-brew.service
+systemctl --user restart gpg-agent.socket gpg-agent-ssh.socket gpg-agent-extra.socket gpg-agent-browser.socket
 export SSH_AUTH_SOCK; SSH_AUTH_SOCK="$(gpgconf --list-dirs agent-ssh-socket)"
 
 gpg --import "$keyfile"
 
+# SSH_AUTH_SOCK is set explicitly: the sandbox has no access to the systemd user environment.
+# /tmp is needed by the Dev Containers extension (it builds the feature Dockerfile there).
 if command -v flatpak >/dev/null && flatpak info com.visualstudio.code >/dev/null 2>&1; then
-  flatpak override --user --socket=ssh-auth --filesystem=xdg-run/gnupg com.visualstudio.code
+  flatpak override --user --filesystem=xdg-run/gnupg --filesystem=/tmp \
+    --env=SSH_AUTH_SOCK="/run/user/$(id -u)/gnupg/S.gpg-agent.ssh" com.visualstudio.code
 fi
 
 read -rp "Plug in your YubiKey and press Enter. "
@@ -90,15 +104,21 @@ echo "SSH keys offered by the agent:"
 keys="$(ssh-add -L || true)"
 echo "$keys"
 
-if ! grep -q '^ecdsa-sha2-nistp256 ' <<<"$keys"; then
-  cat <<'EOF'
+if ! grep -q 'cardno:' <<<"$keys"; then
+  cat <<'EOF2'
 
-NOTE: the PIV 9A (ecdsa-sha2-nistp256) key is not listed. Nothing was guessed or changed.
-Find its keygrip with:
-  gpg-connect-agent "scd serialno --all" "scd learn --force" /bye
-and add the keygrip of PIV.9A to ~/.gnupg/sshcontrol.
-EOF
+NOTE: no key with a "cardno:" comment is listed: the OpenPGP authentication key of the card is not offered.
+Nothing was guessed or changed. Check `gpg --card-status` (an "Authentication key" must be present),
+and that the public key was imported.
+EOF2
 fi
+
+cat <<'EOF2'
+
+If SSH asks for the PIN again or ssh-add -L is empty after using VS Code Dev Containers: the sandbox
+may have started its own (2.4) gpg-agent and taken over the sockets. Recover with:
+  pkill -f 'gpg-agent --homedir'; systemctl --user restart gpg-agent.socket gpg-agent-ssh.socket gpg-agent-extra.socket gpg-agent-browser.socket
+EOF2
 
 echo
 echo "Compare the fingerprint with an independent source before marking the key as trusted."

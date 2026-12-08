@@ -4,8 +4,12 @@ podman-compose
 uidmap
 passt
 fuse-overlayfs
+catatonit
+aardvark-dns
 # Homebrew prerequisites
 build-essential
+zlib1g-dev
+libbrotli-dev
 procps
 file
 git

@@ -140,7 +140,7 @@ sudo bash ./install.sh --reinstall /dev/nvme0n1
 - [ ] Boot with both YubiKeys and with the recovery key
 - [ ] Login with PIN and with password; sudo with and without the key; `pkexec true`; lock on unplug
 - [ ] The keyring does not ask for a password (Brave, VS Code)
-- [ ] `gpg --card-status` and `ssh-add -L` (RSA and PIV 9A ecdsa) with both keys
+- [ ] `gpg --card-status` and `ssh-add -L` (a `cardno:` key, the OpenPGP auth key) with both keys
 - [ ] Sound, microphone, Wi-Fi, Bluetooth, suspend/resume
 - [ ] `sudo workstation-snapshot manual` and a `workstation-rollback` test
 - [ ] No `snap`; `swapon --show` shows zram; `systemctl is-active earlyoom` prints `active`
