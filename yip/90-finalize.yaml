@@ -9,7 +9,6 @@ stages:
 
           # locale and time zone
           locale-gen en_US.UTF-8 hu_HU.UTF-8
-          ln -sf ../locale.conf /etc/default/locale
           ln -sf /usr/share/zoneinfo/Europe/Budapest /etc/localtime
           echo Europe/Budapest > /etc/timezone
           dconf update
@@ -32,6 +31,10 @@ stages:
             pcscd.socket bluetooth.service thermald.service fstrim.timer firstboot-flatpak.timer flatpak-update.timer earlyoom.service
           # rootless podman API socket for every user (DOCKER_HOST, see overlay/etc/environment.d)
           systemctl --global enable podman.socket
+
+          # /etc/default/locale must be the link to /etc/locale.conf (systemd-tmpfiles recreates it at boot).
+          # Done after every step that could run update-locale and replace the link with a plain file.
+          ln -sfn ../locale.conf /etc/default/locale
 
           # restore the real update-grub
           rm -f /usr/sbin/update-grub
