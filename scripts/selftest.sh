@@ -23,6 +23,7 @@ fi
 
 t "root on btrfs @"      sh -c 'findmnt -no SOURCE / | grep -q "cryptroot\[/@\]"'
 t "subvolume mounts"     sh -c 'mountpoint -q /home && mountpoint -q /var/log && mountpoint -q /var/lib/flatpak && mountpoint -q /.snapshots'
+t "default locale"       grep -q '^LANG=en_US.UTF-8' /etc/default/locale
 t "no snapd"             sh -c '! command -v snap'
 t "zram swap"            sh -c 'swapon --show=NAME --noheadings | grep -q zram'
 t "zram size = RAM"      sh -c 'z=$(zramctl --bytes --noheadings -o DISKSIZE /dev/zram0); m=$(( $(awk "/MemTotal/ {print \$2}" /proc/meminfo) * 1024 )); [ "$z" -ge $(( m * 9 / 10 )) ]'
