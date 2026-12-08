@@ -259,13 +259,20 @@ run `install.sh` again from the beginning.
    The script needs `PGP_KEY_URL` set to the URL of your public key (see the README).
 5. To switch to the other YubiKey for GPG: `yk-switch`.
 
+   The agent keeps systemd socket activation; drop-ins in `~/.config/systemd/user/{gpg-agent,dirmngr}.service.d/brew.conf` start the Homebrew GnuPG.
+   Known effect: VS Code Dev Containers may start the sandbox's own 2.4 `gpg-agent` when no agent is running on the host, and it takes over the sockets.
+   Recover with:
+   ```bash
+   pkill -f 'gpg-agent --homedir'; systemctl --user restart gpg-agent.socket gpg-agent-ssh.socket gpg-agent-extra.socket gpg-agent-browser.socket
+   ```
+
 ## 8. Checklist before you store data on the machine
 
 - [ ] Boot with key #1, with key #2, and with the recovery key (no key)
 - [ ] Login with PIN and with password; sudo with and without the key; `pkexec true`; lock on unplug
 - [ ] A wrong or empty PIN in GDM does not use up FIDO2 attempts unexpectedly ⚠️ (check with `ykman fido info`)
 - [ ] The keyring does not ask for a password (Brave, VS Code)
-- [ ] `gpg --card-status` and `ssh-add -L` (RSA and PIV 9A ecdsa) with both keys
+- [ ] `gpg --card-status` and `ssh-add -L` (a `cardno:` key, the OpenPGP auth key) with both keys
 - [ ] Sound, microphone, Wi-Fi, Bluetooth, suspend/resume
 - [ ] `sudo workstation-snapshot manual` and a `workstation-rollback` test
 - [ ] No `snap`; `swapon --show` shows zram; `systemctl is-active earlyoom` prints `active`

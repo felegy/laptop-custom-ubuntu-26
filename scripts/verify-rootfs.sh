@@ -37,6 +37,7 @@ check "cgroup delegation"    grep -qx 'Delegate=cpu cpuset io memory pids' /etc/
 check "podman.socket global" test -L /etc/systemd/user/sockets.target.wants/podman.socket
 check "DOCKER_HOST"          grep -qx 'DOCKER_HOST=unix://${XDG_RUNTIME_DIR}/podman/podman.sock' /etc/environment.d/50-podman-docker.conf
 check "zsh profile.d loader" grep -q 'for i in \$HOME/.profile.d/\*.sh' /etc/zsh/zprofile
+check "gpg-setup brew drop-ins" sh -c "grep -q 'gpg-agent.service.d/brew.conf' /usr/local/bin/workstation-gpg-setup && grep -q 'dirmngr.service.d/brew.conf' /usr/local/bin/workstation-gpg-setup && ! grep -q 'gpg-agent-brew.service\$' /usr/local/bin/workstation-gpg-setup"
 check "earlyoom enabled"     test -L /etc/systemd/system/multi-user.target.wants/earlyoom.service
 check "earlyoom thresholds"  grep -qE '^EARLYOOM_ARGS=.* -m 5 -s 10 ' /etc/default/earlyoom
 check "earlyoom no -n"       sh -c '! grep -E "^EARLYOOM_ARGS=" /etc/default/earlyoom | grep -qE " -n( |\"|$)"'

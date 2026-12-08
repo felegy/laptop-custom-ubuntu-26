@@ -252,13 +252,20 @@ Enter: a telepítő újrapróbálja. Hiba esetén a telepítő leállítja a fol
    A végén jelentkezz ki és be.
 5. Ha a másik YubiKey-re váltasz GPG alatt: `yk-switch`.
 
+   Az agent megtartja a systemd socket-aktiválást; a `~/.config/systemd/user/{gpg-agent,dirmngr}.service.d/brew.conf` drop-inok a Homebrew GnuPG-t indítják.
+   Ismert jelenség: a VS Code Dev Containers a sandbox saját 2.4-es `gpg-agent`jét indíthatja el, ha a hoston nem fut agent, és az átveszi a socketeket.
+   Helyreállítás:
+   ```bash
+   pkill -f 'gpg-agent --homedir'; systemctl --user restart gpg-agent.socket gpg-agent-ssh.socket gpg-agent-extra.socket gpg-agent-browser.socket
+   ```
+
 ## 8. Ellenőrzőlista, mielőtt adat kerül a gépre
 
 - [ ] boot az 1. YubiKey-jel, a 2. YubiKey-jel, és recovery key-jel (kulcs nélkül)
 - [ ] login PIN-nel és jelszóval; sudo kulccsal és nélküle; `pkexec true`; zárolás kihúzáskor
 - [ ] egy üres vagy hibás PIN a GDM-ben nem fogyaszt váratlanul FIDO2 próbálkozást ⚠️ (`ykman fido info`)
 - [ ] a keyring nem kér jelszót (Brave, VS Code)
-- [ ] `gpg --card-status`, `ssh-add -L` (RSA és PIV 9A ecdsa), mindkét kulccsal
+- [ ] `gpg --card-status`, `ssh-add -L` (`cardno:` kulcs, az OpenPGP auth kulcs), mindkét kulccsal
 - [ ] hang, mikrofon, Wi-Fi, Bluetooth, suspend/resume
 - [ ] `sudo workstation-snapshot manual` és egy `workstation-rollback` próba
 - [ ] `snap` nincs, `swapon --show` zramot mutat; `systemctl is-active earlyoom` → `active`

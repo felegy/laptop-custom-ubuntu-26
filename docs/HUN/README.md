@@ -132,7 +132,7 @@ sudo bash ./install.sh --reinstall /dev/nvme0n1
 - [ ] boot mindkét YubiKey-jel és recovery key-jel
 - [ ] login PIN-nel és jelszóval; sudo kulccsal és nélküle; `pkexec true`; zárolás kihúzáskor
 - [ ] a keyring nem kér jelszót (Brave, VS Code)
-- [ ] `gpg --card-status`, `ssh-add -L` (RSA és PIV 9A ecdsa), mindkét kulccsal
+- [ ] `gpg --card-status`, `ssh-add -L` (`cardno:` kulcs, az OpenPGP auth kulcs), mindkét kulccsal
 - [ ] hang, mikrofon, Wi-Fi, Bluetooth, suspend/resume
 - [ ] `sudo workstation-snapshot manual` és egy `workstation-rollback` próba
 - [ ] `snap` nincs, `swapon --show` zramot mutat; `systemctl is-active earlyoom` → `active`
