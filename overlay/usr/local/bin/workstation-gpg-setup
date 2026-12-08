@@ -79,8 +79,8 @@ EOF2
 systemctl --user unmask gpg-agent.socket gpg-agent-ssh.socket gpg-agent-extra.socket gpg-agent-browser.socket 2>/dev/null || true
 systemctl --user disable --now gpg-agent-brew.service 2>/dev/null || true
 rm -f "$HOME/.config/systemd/user/gpg-agent-brew.service" "$HOME/.config/environment.d/20-ssh-agent.conf"
-# the GNOME keyring SSH agent must not take SSH_AUTH_SOCK
-systemctl --user mask gcr-ssh-agent.socket gcr-ssh-agent.service
+# neither the GNOME keyring SSH agent nor OpenSSH's ssh-agent.socket may take SSH_AUTH_SOCK
+systemctl --user mask gcr-ssh-agent.socket gcr-ssh-agent.service ssh-agent.socket
 
 systemctl --user daemon-reload
 systemctl --user stop gpg-agent.service gcr-ssh-agent.service 2>/dev/null || true
