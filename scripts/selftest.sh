@@ -25,6 +25,8 @@ t "root on btrfs @"      sh -c 'findmnt -no SOURCE / | grep -q "cryptroot\[/@\]"
 t "subvolume mounts"     sh -c 'mountpoint -q /home && mountpoint -q /var/log && mountpoint -q /var/lib/flatpak && mountpoint -q /.snapshots'
 t "no snapd"             sh -c '! command -v snap'
 t "zram swap"            sh -c 'swapon --show=NAME --noheadings | grep -q zram'
+t "zram size = RAM"      sh -c 'z=$(zramctl --bytes --noheadings -o DISKSIZE /dev/zram0); m=$(( $(awk "/MemTotal/ {print \$2}" /proc/meminfo) * 1024 )); [ "$z" -ge $(( m * 9 / 10 )) ]'
+t "zram sysctl"          sh -c '[ "$(sysctl -n vm.swappiness)" = 180 ] && [ "$(sysctl -n vm.page-cluster)" = 0 ]'
 t "gdm active"           wait_active gdm.service
 t "earlyoom active"      wait_active earlyoom.service
 t "no systemd-oomd"      sh -c '! systemctl cat systemd-oomd.service'

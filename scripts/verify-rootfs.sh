@@ -24,6 +24,8 @@ check "root locked"          sh -c 'passwd -S root | grep -q " L "'
 check "/etc is 0755"         sh -c '[ "$(stat -c %a /etc)" = 755 ]'
 check "no group/world write" sh -c '! find /etc /usr/local -xdev \( -type f -o -type d \) -perm /022 | grep -q .'
 check "zram config"          test -f /etc/systemd/zram-generator.conf
+check "zram size = ram"      grep -qE '^zram-size = ram$' /etc/systemd/zram-generator.conf
+check "zram sysctl"          sh -c "grep -qE '^vm.swappiness = 180$' /etc/sysctl.d/99-zram.conf && grep -qE '^vm.page-cluster = 0$' /etc/sysctl.d/99-zram.conf"
 check "flatpak timer"        test -L /etc/systemd/system/timers.target.wants/firstboot-flatpak.timer
 check "earlyoom enabled"     test -L /etc/systemd/system/multi-user.target.wants/earlyoom.service
 check "earlyoom thresholds"  grep -qE '^EARLYOOM_ARGS=.* -m 5 -s 10 ' /etc/default/earlyoom
