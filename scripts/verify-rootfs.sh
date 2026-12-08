@@ -9,6 +9,10 @@ check() { local name="$1"; shift; if "$@" >/dev/null 2>&1; then ok "$name"; else
 installed() { [ "$(dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null)" = installed ]; }
 
 if installed snapd; then bad "snapd is installed"; else ok "no snapd"; fi
+if installed gnome-software; then bad "gnome-software is installed (flatpak-update.timer updates the Flatpaks)"; else ok "no gnome-software"; fi
+for pkg in ghostty catatonit aardvark-dns zlib1g-dev libbrotli-dev; do
+  installed "$pkg" && ok "package: $pkg" || bad "package missing: $pkg"
+done
 if installed systemd-oomd; then bad "systemd-oomd is installed (earlyoom is the only OOM daemon)"; else ok "no systemd-oomd"; fi
 
 while read -r pkg; do
@@ -29,6 +33,10 @@ check "zram sysctl"          sh -c "grep -qE '^vm.swappiness = 180$' /etc/sysctl
 check "flatpak timer"        test -L /etc/systemd/system/timers.target.wants/firstboot-flatpak.timer
 check "flatpak update timer" test -L /etc/systemd/system/timers.target.wants/flatpak-update.timer
 check "flatpak update gate"  grep -qx 'ConditionPathExists=/var/lib/workstation/flatpak.done' /etc/systemd/system/flatpak-update.service
+check "cgroup delegation"    grep -qx 'Delegate=cpu cpuset io memory pids' /etc/systemd/system/user@.service.d/delegate.conf
+check "podman.socket global" test -L /etc/systemd/user/sockets.target.wants/podman.socket
+check "DOCKER_HOST"          grep -qx 'DOCKER_HOST=unix://${XDG_RUNTIME_DIR}/podman/podman.sock' /etc/environment.d/50-podman-docker.conf
+check "zsh profile.d loader" grep -q 'for i in \$HOME/.profile.d/\*.sh' /etc/zsh/zprofile
 check "earlyoom enabled"     test -L /etc/systemd/system/multi-user.target.wants/earlyoom.service
 check "earlyoom thresholds"  grep -qE '^EARLYOOM_ARGS=.* -m 5 -s 10 ' /etc/default/earlyoom
 check "earlyoom no -n"       sh -c '! grep -E "^EARLYOOM_ARGS=" /etc/default/earlyoom | grep -qE " -n( |\"|$)"'

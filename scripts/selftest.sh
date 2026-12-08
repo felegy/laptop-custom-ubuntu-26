@@ -36,6 +36,8 @@ t "NetworkManager"       wait_active NetworkManager.service
 t "pcscd socket"         wait_active pcscd.socket
 t "flatpak timer"        wait_active firstboot-flatpak.timer
 t "flatpak update timer" wait_active flatpak-update.timer
+t "podman.socket global" sh -c 'systemctl --global is-enabled podman.socket'
+t "user cgroup delegation" sh -c 'systemctl cat user@.service | grep -qx "Delegate=cpu cpuset io memory pids"'
 t "apt snapshot"         sh -c 'before=$(ls /.snapshots); /usr/local/sbin/workstation-snapshot test && after=$(ls /.snapshots); [ "$before" != "$after" ] && printf "%s\n" "$after" | grep -q -- "-test$"'
 t "no failed units"      sh -c '[ -z "$(systemctl --failed --no-legend --plain --no-pager)" ]'
 
