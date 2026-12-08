@@ -9,6 +9,7 @@ stages:
 
           # locale and time zone
           locale-gen en_US.UTF-8 hu_HU.UTF-8
+          ln -sf ../locale.conf /etc/default/locale
           ln -sf /usr/share/zoneinfo/Europe/Budapest /etc/localtime
           echo Europe/Budapest > /etc/timezone
           dconf update

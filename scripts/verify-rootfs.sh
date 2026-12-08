@@ -42,7 +42,8 @@ check "earlyoom enabled"     test -L /etc/systemd/system/multi-user.target.wants
 check "earlyoom thresholds"  grep -qE '^EARLYOOM_ARGS=.* -m 5 -s 10 ' /etc/default/earlyoom
 check "earlyoom no -n"       sh -c '! grep -E "^EARLYOOM_ARGS=" /etc/default/earlyoom | grep -qE " -n( |\"|$)"'
 check "hu console keymap"    sh -c "zcat /etc/console-setup/cached_UTF-8_del.kmap.gz | grep -qE '^keycode +12 = \\+?U\\+00fc'"
-check "default locale"       grep -qx 'LANG=en_US.UTF-8' /etc/default/locale
+check "locale.conf"          grep -qx 'LANG=en_US.UTF-8' /etc/locale.conf
+check "default/locale link"  sh -c '[ "$(readlink /etc/default/locale)" = ../locale.conf ] && grep -qx "LANG=en_US.UTF-8" /etc/default/locale'
 
 found=0
 for initrd in /boot/initrd.img-*; do
