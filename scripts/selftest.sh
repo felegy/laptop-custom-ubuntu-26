@@ -35,6 +35,7 @@ t "earlyoom args intact" sh -c 'tr "\0" "\n" < /proc/$(systemctl show -p MainPID
 t "NetworkManager"       wait_active NetworkManager.service
 t "pcscd socket"         wait_active pcscd.socket
 t "flatpak timer"        wait_active firstboot-flatpak.timer
+t "flatpak update timer" wait_active flatpak-update.timer
 t "apt snapshot"         sh -c 'before=$(ls /.snapshots); /usr/local/sbin/workstation-snapshot test && after=$(ls /.snapshots); [ "$before" != "$after" ] && printf "%s\n" "$after" | grep -q -- "-test$"'
 t "no failed units"      sh -c '[ -z "$(systemctl --failed --no-legend --plain --no-pager)" ]'
 
