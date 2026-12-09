@@ -73,7 +73,7 @@ Nem másolódik (a kizárási lista a scriptben van, soronként indoklással):
 | `~/.cache/`, `~/.var/app/*/cache/` | gyorsítótár, az appok újraépítik |
 | `~/.local/share/Trash/` | kuka |
 | `~/.local/share/containers/` | rootless podman tároló: az image-eket újra letölti, a részleges másolat tönkretenné az adatbázisát. Ha a forrásban vannak podman volume-ok, a script figyelmeztet; exportáld a régi gépen (`podman volume export NÉV -o NÉV.tar`), importáld az újon (`podman volume create NÉV && podman volume import NÉV NÉV.tar`) |
-| `~/.local/share/flatpak/` | felhasználói Flatpak telepítés; ez a gép csak a rendszerszintűt használja. Ha a forrásban van felhasználói app, a script szól |
+| `~/.local/share/flatpak/{app,runtime,repo,appstream,exports}/`, `.changed` | a felhasználói Flatpak telepítés; ez a gép csak a rendszerszintűt használja. Ha a forrásban van felhasználói app, a script szól. **Másolódik:** az `overrides/` (a `flatpak override --user` beállításaid; a dotfiles-ra mutató linkek linkek maradnak) és a `db/` (portál-engedélyek). A `workstation-gpg-setup` VS Code override-ját az a script amúgy is újra létrehozza |
 | `~/.config/monitors.xml` | a régi hardver kijelzőelrendezése |
 | `~/.Xauthority`, `~/.ICEauthority` | munkamenet-sütik |
 | `~/.gnupg/S.*`, `*.lock`, `.#lk*` | gpg-agent socketek és zárak (a kulcsok másolódnak) |

@@ -103,6 +103,13 @@ make_source() {
   put "$SRC/.config/monitors.xml" "<monitors/>"
   put "$SRC/.local/share/containers/storage/libpod/bolt_state.db" "db"
   put "$SRC/.local/share/flatpak/app/org.example.UserApp/current" "x"
+  put "$SRC/.local/share/flatpak/runtime/org.example.Platform/x" "x"
+  put "$SRC/.local/share/flatpak/repo/config" "x"
+  put "$SRC/.local/share/flatpak/exports/share/applications/org.example.UserApp.desktop" "x"
+  put "$SRC/.local/share/flatpak/overrides/com.example.App" "[Context]
+sockets=x11;"
+  put "$SRC/dotfiles/x" "override from dotfiles"
+  ln -s "../../../../dotfiles/x" "$SRC/.local/share/flatpak/overrides/com.example.Linked"
   put "$SRC/.Xauthority" "xauth"
   chmod 700 "$SRC/.gnupg" "$SRC/.ssh"
 }
@@ -134,7 +141,7 @@ backup_dirs() { find "$1" -maxdepth 1 -name '.migrate-backup-*' | wc -l; }
 
 echo "MIG-TEST: ---- static checks"
 check "no --delete / --checksum / --remove-source outside comments" sh -c "! sed 's/#.*//' '$SCRIPT' | grep -E -- '--delete|--checksum|--remove-source'"
-check "script has no dependency on other repository files" sh -c "! grep -nE '/repo|scripts/|overlay/' '$SCRIPT' | grep -v '^[0-9]*:#' | grep -v docs/MIGRATION"
+check "script has no dependency on other repository files" sh -c "! grep -nE '/repo|scripts/|overlay/' '$SCRIPT' | grep -v '^[0-9]*:#' | grep -v 'share/flatpak/' | grep -v docs/MIGRATION"
 "$SCRIPT" --help >/dev/null 2>&1; check "--help exits 0" [ $? -eq 0 ]
 
 echo "MIG-TEST: ---- 1. dry run changes nothing"
@@ -158,7 +165,10 @@ check "app settings copied" [ -f "$D/.config/app/settings.ini" ]
 check "keyrings copied" [ "$(cat "$D/.local/share/keyrings/login.keyring")" = "FAKE-SECRET-KEYRING" ]
 check ".ssh and .gnupg key material copied" sh -c "[ -f '$D/.ssh/known_hosts' ] && [ -f '$D/.gnupg/pubring.kbx' ] && [ -f '$D/.gnupg/private-keys-v1.d/ABCDEF.key' ]"
 check "chromium-like profile data copied" [ -f "$D/.var/app/com.example.Chromeish/config/chromium/Default/Cookies" ]
-check "excluded: caches, trash, containers, user flatpak" absent "$D/.cache" "$D/.local/share/Trash" "$D/.var/app/com.example.App/cache" "$D/.local/share/containers" "$D/.local/share/flatpak"
+check "excluded: caches, trash, containers" absent "$D/.cache" "$D/.local/share/Trash" "$D/.var/app/com.example.App/cache" "$D/.local/share/containers"
+check "excluded: user flatpak apps, runtimes, repo, exports" absent "$D/.local/share/flatpak/app" "$D/.local/share/flatpak/runtime" "$D/.local/share/flatpak/repo" "$D/.local/share/flatpak/exports"
+check "user flatpak overrides: file copied" grep -q 'sockets=x11;' "$D/.local/share/flatpak/overrides/com.example.App"
+check "user flatpak overrides: link copied and still a link" sh -c "[ -L '$D/.local/share/flatpak/overrides/com.example.Linked' ] && [ \"\$(readlink '$D/.local/share/flatpak/overrides/com.example.Linked')\" = ../../../../dotfiles/x ] && [ \"\$(cat '$D/dotfiles/x')\" = 'override from dotfiles' ]"
 check "excluded: monitors.xml, .Xauthority" absent "$D/.config/monitors.xml" "$D/.Xauthority"
 check "excluded: Chromium Singleton* locks" absent "$D/.config/chromium/SingletonLock" "$D/.var/app/com.example.Chromeish/config/chromium/SingletonLock" "$D/.var/app/com.example.Chromeish/config/chromium/SingletonCookie"
 check "excluded: Firefox lock files" absent "$D/.mozilla/firefox/abc.default/lock" "$D/.mozilla/firefox/abc.default/.parentlock"

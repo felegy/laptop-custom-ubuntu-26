@@ -106,8 +106,17 @@ write_excludes() {
 /.local/share/Trash/
 # rootless podman: images are pulled again; a partial copy would corrupt the storage database
 /.local/share/containers/
-# user Flatpak installation: this workstation uses the system installation only (flatpaks.list, ~/.Brewfile)
-/.local/share/flatpak/
+# user Flatpak installation: this workstation uses the system installation (flatpaks.list, your Brewfile), so the
+# installed apps, runtimes and repository are not copied. NOT excluded: overrides/ (your `flatpak override --user`
+# settings, possibly links into your dotfiles) and db/ (portal permissions); nothing else would restore them.
+# Plain exclude lines are used instead of a `+ overrides/` filter file: one list, one mechanism (--exclude-from).
+# exports/ holds links into app/ (launchers), which would dangle without the apps.
+/.local/share/flatpak/app/
+/.local/share/flatpak/runtime/
+/.local/share/flatpak/repo/
+/.local/share/flatpak/appstream/
+/.local/share/flatpak/exports/
+/.local/share/flatpak/.changed
 # machine specific / session specific
 /.config/monitors.xml
 /.Xauthority
@@ -186,7 +195,7 @@ if [ "${vols:-0}" -gt 0 ] 2>/dev/null; then
 fi
 uflat="$(src_sh "ls -A $SRC/.local/share/flatpak/app 2>/dev/null | wc -l" 2>/dev/null || echo 0)"
 if [ "${uflat:-0}" -gt 0 ] 2>/dev/null; then
-  warn "the source has $uflat Flatpak app(s) in the USER installation; it is not copied (system Flatpaks come from the image and ~/.Brewfile)"
+  warn "the source has $uflat Flatpak app(s) in the USER installation; the apps are not copied (system Flatpaks come from the image and your Brewfile); your user overrides are"
 fi
 
 # --- dry-run scan (also the plan for the real run) --------------------------------------------------

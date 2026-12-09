@@ -74,7 +74,7 @@ Not copied (the exclude list is inside the script, one comment per entry):
 | `~/.cache/`, `~/.var/app/*/cache/` | caches, rebuilt by the apps |
 | `~/.local/share/Trash/` | trash |
 | `~/.local/share/containers/` | rootless podman storage: images are pulled again and a partial copy would corrupt its database. If the source has podman volumes the script warns; export them on the old machine (`podman volume export NAME -o NAME.tar`) and import on the new one (`podman volume create NAME && podman volume import NAME NAME.tar`) |
-| `~/.local/share/flatpak/` | user Flatpak installation; this workstation uses the system installation only. The script says so if the source has user-installed apps |
+| `~/.local/share/flatpak/{app,runtime,repo,appstream,exports}/`, `.changed` | the user Flatpak installation; this workstation uses the system installation only. The script says so if the source has user-installed apps. **Copied:** `overrides/` (your `flatpak override --user` settings, links into your dotfiles stay links) and `db/` (portal permissions). The VS Code override from `workstation-gpg-setup` is recreated by that script anyway |
 | `~/.config/monitors.xml` | display layout of the old hardware |
 | `~/.Xauthority`, `~/.ICEauthority` | session cookies |
 | `~/.gnupg/S.*`, `*.lock`, `.#lk*` | gpg-agent sockets and locks (the keys themselves are copied) |
