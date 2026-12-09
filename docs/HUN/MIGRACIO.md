@@ -87,7 +87,8 @@ Nem másolódik (a kizárási lista a scriptben van, soronként indoklással):
 Ezek nem utaznak a másolattal, újra kell csinálni vagy ellenőrizni:
 
 - **Rendszer-Flatpakok** (`@flatpak`): az image (`flatpaks.list`) és a Brewfile `flatpak` sorai állítják vissza. A `brew bundle` a `flatpak` bejegyzéseket `flatpak install --system`-mel telepíti és jogosultságot kér (polkit); a már telepített appokat csak frissíti.
-  A Brewfile `vscode` sorai `code` binárist igényelnek a PATH-on; itt a VS Code Flatpak, ezért ezek hibáznak. A bővítményeket a szerkesztőben telepítsd.
+  A Brewfile `vscode` soraihoz kell egy `code` parancs a PATH-on. A Flatpak VS Code alapból nem ad ilyet; egy wrapper megoldja, például egy `~/.local/bin/code`, ami ezt futtatja: `exec flatpak run com.visualstudio.code "$@"`.
+  A `brew bundle` a fájl sorrendjében halad: ha a `vscode` sorok a `flatpak "com.visualstudio.code"` sor előtt állnak, friss gépen előbb a Flatpakokat telepítsd.
 - **Wi-Fi profilok** (`/etc/NetworkManager/system-connections`): add meg újra, vagy másold át rootként saját kezűleg.
 - **YubiKey login/sudo** (`/etc/u2f_mappings`, PAM fájlok): futtasd újra a `workstation-yubikey-setup`-ot az új gépen.
 - **SSH host kulcsok** (`/etc/ssh`): az új gépnek sajátja van, a kliensek megváltozott host kulcsot látnak.

@@ -88,7 +88,8 @@ Not copied (the exclude list is inside the script, one comment per entry):
 These do not travel with the copy and must be redone or checked:
 
 - **System Flatpaks** (`@flatpak`): restored by the image (`flatpaks.list`) and by `flatpak` lines in your Brewfile. Note: `brew bundle` installs `flatpak` entries with `flatpak install --system`, and asks for authorisation (polkit); installed apps are only updated.
-  `vscode` lines in a Brewfile need a `code` binary on the PATH; VS Code is a Flatpak here, so those lines fail. Install extensions inside the editor instead.
+  `vscode` lines in a Brewfile need a `code` command on the PATH. The Flatpak VS Code does not provide one by default; a wrapper solves it, for example a `~/.local/bin/code` with `exec flatpak run com.visualstudio.code "$@"`.
+  `brew bundle` goes through the file in order: if the `vscode` lines come before the `flatpak "com.visualstudio.code"` line, install the Flatpaks first on a fresh machine.
 - **Wi-Fi profiles** (`/etc/NetworkManager/system-connections`): enter them again, or copy them as root yourself.
 - **YubiKey login/sudo** (`/etc/u2f_mappings`, PAM files): run `workstation-yubikey-setup` again on the new machine.
 - **SSH host keys** (`/etc/ssh`): the new machine has its own; clients will see a changed host key.
