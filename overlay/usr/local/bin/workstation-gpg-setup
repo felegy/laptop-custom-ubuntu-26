@@ -83,7 +83,7 @@ rm -f "$HOME/.config/systemd/user/gpg-agent-brew.service" "$HOME/.config/environ
 systemctl --user mask gcr-ssh-agent.socket gcr-ssh-agent.service ssh-agent.socket
 
 systemctl --user daemon-reload
-systemctl --user stop gpg-agent.service gcr-ssh-agent.service 2>/dev/null || true
+systemctl --user stop gpg-agent.service gcr-ssh-agent.service ssh-agent.socket 2>/dev/null || true
 gpgconf --kill all || true
 systemctl --user restart gpg-agent.socket gpg-agent-ssh.socket gpg-agent-extra.socket gpg-agent-browser.socket
 export SSH_AUTH_SOCK; SSH_AUTH_SOCK="$(gpgconf --list-dirs agent-ssh-socket)"
