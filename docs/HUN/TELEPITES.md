@@ -248,7 +248,7 @@ Enter: a telepítő újrapróbálja. Hiba esetén a telepítő leállítja a fol
    PGP_KEY_URL=<a publikus OpenPGP kulcsod URL-je> workstation-gpg-setup
    ```
    A szkript `PGP_KEY_URL` nélkül nem indul el: alapértelmezett kulcs nincs, mindig a sajátod URL-jét add meg.
-   Ez telepíti a Homebrew-t és a `~/.Brewfile` tartalmát, beállítja a gpg-agentet SSH támogatással, és importálja a publikus kulcsot.
+   Ez telepíti a Homebrew-t és a Brewfile tartalmát (`~/.Brewfile`, vagy `~/Brewfile`, ha az van; ha egyik sincs, az image Brewfile-ja másolódik `~/.Brewfile` néven), beállítja a gpg-agentet SSH támogatással, és importálja a publikus kulcsot.
    A végén jelentkezz ki és be.
 5. Ha a másik YubiKey-re váltasz GPG alatt: `yk-switch`.
 

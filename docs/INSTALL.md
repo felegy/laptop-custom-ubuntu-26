@@ -254,7 +254,7 @@ run `install.sh` again from the beginning.
    ```bash
    PGP_KEY_URL=<URL of your public OpenPGP key> workstation-gpg-setup
    ```
-   It installs Homebrew and the `~/.Brewfile` packages, configures gpg-agent with SSH support, and
+   It installs Homebrew and the packages of your Brewfile (`~/.Brewfile`, or `~/Brewfile` if that is what you have; the image Brewfile is copied to `~/.Brewfile` when neither exists), configures gpg-agent with SSH support, and
    imports your public key. Log out and back in at the end.
    The script needs `PGP_KEY_URL` set to the URL of your public key (see the README).
 5. To switch to the other YubiKey for GPG: `yk-switch`.
