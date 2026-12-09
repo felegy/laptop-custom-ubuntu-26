@@ -82,6 +82,10 @@ Nem másolódik (a kizárási lista a scriptben van, soronként indoklással):
 
 **Szándékosan másolódik:** `~/.local/share/keyrings` (hogy a mentett jelszavak és tokenek működjenek), `~/.ssh`, `~/.gnupg`, böngészőprofilok, `~/.config`, dconf.
 
+**A GNOME kulcstartó jelszava:** a `login.keyring` a **régi gép** bejelentkezési jelszavával van titkosítva. Az új gépen legyen ugyanaz a bejelentkezési jelszó, legalább a költözés utáni első bejelentkezésig.
+Ha más, a kulcstartó bejelentkezéskor nem nyílik meg: a böngészők és az appok jelszót kérnek, vagy üres kulcstartót hoznak létre. Megoldás: a Seahorse ("Jelszavak és kulcsok") alkalmazásban
+nyisd meg a "Bejelentkezés" kulcstartót a régi jelszóval (jobb klikk, "Jelszó módosítása"), és állítsd át az újra.
+
 ## 3. Ami nincs a home-ban
 
 Ezek nem utaznak a másolattal, újra kell csinálni vagy ellenőrizni:

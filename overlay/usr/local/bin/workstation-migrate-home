@@ -333,5 +333,7 @@ Checklist
      (Homebrew itself is not copied; the image already installed it)
   3. flatpak list --app                                   (compare with the list above)
   4. Log out and log in again (dconf, keyring, systemd user units).
+     The copied login keyring is encrypted with the OLD login password: if this machine's password differs,
+     unlock the "Login" keyring in Seahorse with the old password and change it to the new one.
   5. Do not keep using both machines as "the" live home: pick one source of truth (docs/MIGRATION.md).
 EOF

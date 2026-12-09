@@ -83,6 +83,10 @@ Not copied (the exclude list is inside the script, one comment per entry):
 
 **Deliberately copied:** `~/.local/share/keyrings` (so saved passwords and tokens work), `~/.ssh`, `~/.gnupg`, browser profiles, `~/.config`, dconf.
 
+**The GNOME keyring password:** `login.keyring` is encrypted with the login password of the **old** machine. Use the same login password on the new machine, at least until the first login after the move.
+If it differs, the keyring does not unlock at login: browsers and apps then ask for passwords or create an empty keyring. Fix: open Seahorse ("Passwords and Keys"), unlock the "Login" keyring with the old password
+(right-click it, "Change Password") and set the new one.
+
 ## 3. What is not in your home
 
 These do not travel with the copy and must be redone or checked:
