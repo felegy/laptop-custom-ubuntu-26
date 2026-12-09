@@ -9,7 +9,7 @@ pulls the files with `rsync` over SSH from a **read-only btrfs snapshot** of `/h
 A snapshot is consistent (nothing changes while it is copied) and cannot be damaged by the copy.
 
 Requirements: the **same user name, UID and GID** on both machines (the script reads them on the old machine and refuses on a mismatch).
-`/home/linuxbrew` is not copied: Homebrew is installed on the new machine by the image, and you restore your formulas from your Brewfile.
+`/home/linuxbrew` is not copied: Homebrew is installed on the new machine by the image, and you restore your formulas from your Brewfile (`~/.Brewfile` or `~/Brewfile`).
 
 ## 1. Order of work
 
@@ -49,7 +49,7 @@ Requirements: the **same user name, UID and GID** on both machines (the script r
    Interrupt-safe: if it stops, run the same command again; rsync continues and copies what is missing.
 6. **After the copy** (the script prints this list as well):
    - `gpg --card-status` and `ssh-add -L`: the YubiKey and the agent work with the copied `~/.gnupg` and `~/.ssh`.
-   - Homebrew: `workstation-gpg-setup` already installed brew and the image Brewfile as `~/.Brewfile` (kept if you copied your own). Run `brew bundle --file ~/.Brewfile`.
+   - Homebrew: `workstation-gpg-setup` already installed brew and the image Brewfile as `~/.Brewfile` (kept if you copied your own). Your own Brewfile may be `~/.Brewfile` or `~/Brewfile` (often a link into your dotfiles): the script's checklist names the first one that exists. Run `brew bundle --file <that file>`; `brew bundle --global` reads `~/.Brewfile`, plain `brew bundle` reads `./Brewfile`.
    - Flatpaks: `flatpak list --app`. The script compares the data in `~/.var/app/*` with the installed apps and lists the differences.
    - Log out and in again, then start the applications.
 7. **Old machine:** switch the SSH server off again and drop the snapshot when you are done:

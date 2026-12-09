@@ -8,7 +8,7 @@ A segédprogram a `workstation-migrate-home` (`/usr/local/bin`). **Normál felha
 a régi gép `/home`-járól készült **csak olvasható btrfs snapshotból**, az új gépen nem kell root. A snapshot konzisztens (másolás közben semmi sem változik), és a másolás nem tud kárt tenni benne.
 
 Feltétel: **ugyanaz a felhasználónév, UID és GID** mindkét gépen (a script a régi gépen kiolvassa, eltérésnél megtagadja a futást).
-A `/home/linuxbrew` nem másolódik: a Homebrew-t az image telepíti, a csomagjaidat a Brewfile-ból állítod vissza.
+A `/home/linuxbrew` nem másolódik: a Homebrew-t az image telepíti, a csomagjaidat a Brewfile-ból (`~/.Brewfile` vagy `~/Brewfile`) állítod vissza.
 
 ## 1. A munka sorrendje
 
@@ -48,7 +48,7 @@ A `/home/linuxbrew` nem másolódik: a Homebrew-t az image telepíti, a csomagja
    Megszakítható: ha leáll, futtasd ugyanazt a parancsot; az rsync folytatja, és a hiányzót másolja.
 6. **A másolás után** (a script is kiírja a listát):
    - `gpg --card-status` és `ssh-add -L`: a YubiKey és az agent működik a másolt `~/.gnupg`-vel és `~/.ssh`-val.
-   - Homebrew: a `workstation-gpg-setup` már telepítette a brew-t és az image Brewfile-ját `~/.Brewfile` néven (megmarad, ha a sajátodat másoltad). Futtasd: `brew bundle --file ~/.Brewfile`.
+   - Homebrew: a `workstation-gpg-setup` már telepítette a brew-t és az image Brewfile-ját `~/.Brewfile` néven (megmarad, ha a sajátodat másoltad). A saját Brewfile-od lehet `~/.Brewfile` vagy `~/Brewfile` (gyakran link a dotfiles-ba): a script ellenőrzőlistája a két név közül az elsőként létezőt írja ki. Futtasd: `brew bundle --file <az a fájl>`; a `brew bundle --global` a `~/.Brewfile`-t olvassa, a sima `brew bundle` a `./Brewfile`-t.
    - Flatpakok: `flatpak list --app`. A script összeveti a `~/.var/app/*` adatait a telepített appokkal, és kiírja az eltéréseket.
    - Jelentkezz ki és be, majd indítsd az alkalmazásokat.
 7. **Régi gép:** kapcsold ki újra az SSH szervert, és ha végeztél, töröld a snapshotot:

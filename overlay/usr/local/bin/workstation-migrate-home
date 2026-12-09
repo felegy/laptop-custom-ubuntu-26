@@ -15,6 +15,17 @@ die()  { echo "ERROR: $*" >&2; exit 1; }
 warn() { echo "WARNING: $*" >&2; }
 say()  { echo "$*"; }
 
+# Where your Brewfile is: the first existing of ~/.Brewfile (what `brew bundle --global` reads) and ~/Brewfile
+# (often a link into dotfiles). Printed with a literal "~/"; empty if there is none. Looked up when needed,
+# so a Brewfile that arrived with the copy is found.
+brewfile_path() {
+  local f
+  for f in .Brewfile Brewfile; do
+    if [ -e "$HOME/$f" ]; then echo '~'"/$f"; return 0; fi
+  done
+  return 0
+}
+
 usage() {
   cat <<'EOF'
 Usage:
@@ -290,7 +301,9 @@ if command -v flatpak >/dev/null 2>&1 && [ -d "$HOME/.var/app" ]; then
   nodata="$(comm -23 <(echo "$data") <(echo "$apps_inst") | grep -v '^$' || true)"
   noapp="$(comm -13 <(echo "$data") <(echo "$apps_inst") | grep -v '^$' || true)"
   if [ -n "$nodata" ]; then
-    say "Flatpak data in ~/.var/app without an installed app (install them: brew bundle --file ~/.Brewfile, or flatpak install):"
+    bf="$(brewfile_path)"
+    if [ -n "$bf" ]; then hint="brew bundle --file $bf"; else hint="brew bundle with your Brewfile"; fi
+    say "Flatpak data in ~/.var/app without an installed app (install them: $hint, or flatpak install):"
     echo "$nodata" | sed 's/^/    /'
   fi
   if [ -n "$noapp" ]; then
@@ -306,11 +319,18 @@ else
   say "Overwritten files were kept in $BACKUP ($(find "$BACKUP" -type f | wc -l) file(s)). It may contain secrets; delete it when you are happy."
 fi
 
-cat <<'EOF'
+bf="$(brewfile_path)"
+if [ -n "$bf" ]; then
+  brew_line="brew bundle --file $bf"
+else
+  brew_line="no Brewfile found (~/.Brewfile or ~/Brewfile): nothing to restore with brew bundle"
+fi
+cat <<EOF
 
 Checklist
   1. gpgconf --kill gpg-agent, then: gpg --card-status   and   ssh-add -L
-  2. brew bundle --file ~/.Brewfile                       (Homebrew itself is not copied; the image already installed it)
+  2. $brew_line
+     (Homebrew itself is not copied; the image already installed it)
   3. flatpak list --app                                   (compare with the list above)
   4. Log out and log in again (dconf, keyring, systemd user units).
   5. Do not keep using both machines as "the" live home: pick one source of truth (docs/MIGRATION.md).

@@ -182,6 +182,7 @@ check "backup directory is private (700)" sh -c "[ \"\$(stat -c %a '$bk')\" = 70
 check "never --delete: extra destination file survives" [ "$(cat "$D/extra-dest-file")" = "keep me" ]
 check "verification: source and destination agree" has "the source and ~ agree"
 check "keyrings reported present" has 'keyrings present'
+check "no Brewfile on either side: the checklist says so" has 'no Brewfile found'
 check ".gnupg reported present" has '\.gnupg present'
 check "output never contains file contents" lacks FAKE-SECRET
 check "output reports the backup directory" has "$(basename "$bk")"
@@ -244,6 +245,18 @@ VARS=(FAKE_FLATPAK_LIST=$'com.example.Other\n'); run f --from "$FROM" --run
 check "run with flatpak shim exits 0" [ "$RC" -eq 0 ]
 check "data without an installed app is listed" has "com.example.App"
 check "installed app without data is listed" has "com.example.Other"
+
+echo "MIG-TEST: ---- 8. Brewfile location in the checklist"
+make_source; ln -s "dotfiles/x" "$SRC/Brewfile"; make_dest bf1
+VARS=(FAKE_NOTHING=1); run bf1 --from "$FROM" --run
+check "only ~/Brewfile (a link): the checklist names ~/Brewfile" has 'brew bundle --file ~/Brewfile$'
+check "only ~/Brewfile: ~/.Brewfile is not named" lacks 'brew bundle --file ~/\.Brewfile'
+make_source; put "$SRC/.Brewfile" "brew \"jq\""; make_dest bf2
+run bf2 --from "$FROM" --run
+check "only ~/.Brewfile: the checklist names ~/.Brewfile" has 'brew bundle --file ~/\.Brewfile$'
+make_source; put "$SRC/.Brewfile" "brew \"jq\""; put "$SRC/Brewfile" "brew \"jq\""; make_dest bf3
+run bf3 --from "$FROM" --run
+check "both exist: ~/.Brewfile wins" has 'brew bundle --file ~/\.Brewfile$'
 
 echo
 if [ "$fails" -eq 0 ]; then echo "test-migrate-home: all checks passed"; else echo "test-migrate-home: $fails check(s) FAILED"; exit 1; fi
