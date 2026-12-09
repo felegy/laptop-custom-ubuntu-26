@@ -1,0 +1,14 @@
+# Daily update of the system Flatpaks (gnome-software is not installed, so nothing else does it).
+# Only runs after the first-boot installation has finished (firstboot-flatpak creates flatpak.done).
+[Unit]
+Description=Update system Flatpak applications
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/var/lib/workstation/flatpak.done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flatpak update --system --noninteractive -y
+ExecStart=/usr/bin/flatpak uninstall --system --unused --noninteractive -y
+Nice=19
+IOSchedulingClass=idle

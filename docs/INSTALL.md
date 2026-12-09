@@ -254,10 +254,17 @@ run `install.sh` again from the beginning.
    ```bash
    PGP_KEY_URL=<URL of your public OpenPGP key> workstation-gpg-setup
    ```
-   It installs Homebrew and the `~/.Brewfile` packages, configures gpg-agent with SSH support, and
+   It installs Homebrew and the packages of your Brewfile (`~/.Brewfile`, or `~/Brewfile` if that is what you have; the image Brewfile is copied to `~/.Brewfile` when neither exists), configures gpg-agent with SSH support, and
    imports your public key. Log out and back in at the end.
    The script needs `PGP_KEY_URL` set to the URL of your public key (see the README).
 5. To switch to the other YubiKey for GPG: `yk-switch`.
+
+   The agent keeps systemd socket activation; drop-ins in `~/.config/systemd/user/{gpg-agent,dirmngr}.service.d/brew.conf` start the Homebrew GnuPG.
+   Known effect: VS Code Dev Containers may start the sandbox's own 2.4 `gpg-agent` when no agent is running on the host, and it takes over the sockets.
+   Recover with:
+   ```bash
+   pkill -f 'gpg-agent --homedir'; systemctl --user restart gpg-agent.socket gpg-agent-ssh.socket gpg-agent-extra.socket gpg-agent-browser.socket
+   ```
 
 ## 8. Checklist before you store data on the machine
 
@@ -265,7 +272,7 @@ run `install.sh` again from the beginning.
 - [ ] Login with PIN and with password; sudo with and without the key; `pkexec true`; lock on unplug
 - [ ] A wrong or empty PIN in GDM does not use up FIDO2 attempts unexpectedly ⚠️ (check with `ykman fido info`)
 - [ ] The keyring does not ask for a password (Brave, VS Code)
-- [ ] `gpg --card-status` and `ssh-add -L` (RSA and PIV 9A ecdsa) with both keys
+- [ ] `gpg --card-status` and `ssh-add -L` (a `cardno:` key, the OpenPGP auth key) with both keys
 - [ ] Sound, microphone, Wi-Fi, Bluetooth, suspend/resume
 - [ ] `sudo workstation-snapshot manual` and a `workstation-rollback` test
 - [ ] No `snap`; `swapon --show` shows zram; `systemctl is-active earlyoom` prints `active`
@@ -372,6 +379,10 @@ Keep the `pre-reinstall` snapshot until you have used the new system for a while
 sudo btrfs subvolume delete /.snapshots/<YYYYmmdd-HHMMSS>-pre-reinstall && sudo rm -f /.snapshots/<YYYYmmdd-HHMMSS>-pre-reinstall.state
 sudo btrfs subvolume list / | grep broken    # an @broken-* root left by --undo or rollback; delete it from the top level the same way
 ```
+
+### 10.5a Moving your home to another machine
+
+A reinstall keeps `@home` on the same machine. To move your data to a different (new) machine, see [MIGRATION.md](MIGRATION.md).
 
 ### 10.6 What is tested
 

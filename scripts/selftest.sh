@@ -23,8 +23,12 @@ fi
 
 t "root on btrfs @"      sh -c 'findmnt -no SOURCE / | grep -q "cryptroot\[/@\]"'
 t "subvolume mounts"     sh -c 'mountpoint -q /home && mountpoint -q /var/log && mountpoint -q /var/lib/flatpak && mountpoint -q /.snapshots'
+t "default locale link"  sh -c '[ "$(readlink /etc/default/locale)" = ../locale.conf ] && grep -q "^LANG=en_US.UTF-8" /etc/default/locale'
+t "localectl locale"     sh -c 'timeout 20 localectl status | grep -q "LANG=en_US.UTF-8"'
 t "no snapd"             sh -c '! command -v snap'
 t "zram swap"            sh -c 'swapon --show=NAME --noheadings | grep -q zram'
+t "zram size = RAM"      sh -c 'z=$(zramctl --bytes --noheadings -o DISKSIZE /dev/zram0); m=$(( $(awk "/MemTotal/ {print \$2}" /proc/meminfo) * 1024 )); [ "$z" -ge $(( m * 9 / 10 )) ]'
+t "zram sysctl"          sh -c '[ "$(sysctl -n vm.swappiness)" = 180 ] && [ "$(sysctl -n vm.page-cluster)" = 0 ]'
 t "gdm active"           wait_active gdm.service
 t "earlyoom active"      wait_active earlyoom.service
 t "no systemd-oomd"      sh -c '! systemctl cat systemd-oomd.service'
@@ -33,6 +37,9 @@ t "earlyoom args intact" sh -c 'tr "\0" "\n" < /proc/$(systemctl show -p MainPID
 t "NetworkManager"       wait_active NetworkManager.service
 t "pcscd socket"         wait_active pcscd.socket
 t "flatpak timer"        wait_active firstboot-flatpak.timer
+t "flatpak update timer" wait_active flatpak-update.timer
+t "podman.socket global" sh -c 'systemctl --global is-enabled podman.socket'
+t "user cgroup delegation" sh -c 'systemctl cat user@.service | grep -qx "Delegate=cpu cpuset io memory pids"'
 t "apt snapshot"         sh -c 'before=$(ls /.snapshots); /usr/local/sbin/workstation-snapshot test && after=$(ls /.snapshots); [ "$before" != "$after" ] && printf "%s\n" "$after" | grep -q -- "-test$"'
 t "no failed units"      sh -c '[ -z "$(systemctl --failed --no-legend --plain --no-pager)" ]'
 

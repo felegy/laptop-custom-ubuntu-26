@@ -28,7 +28,13 @@ stages:
 
           systemctl set-default graphical.target
           systemctl enable NetworkManager.service systemd-resolved.service systemd-timesyncd.service \
-            pcscd.socket bluetooth.service thermald.service fstrim.timer firstboot-flatpak.timer earlyoom.service
+            pcscd.socket bluetooth.service thermald.service fstrim.timer firstboot-flatpak.timer flatpak-update.timer earlyoom.service
+          # rootless podman API socket for every user (DOCKER_HOST, see overlay/etc/environment.d)
+          systemctl --global enable podman.socket
+
+          # /etc/default/locale must be the link to /etc/locale.conf (systemd-tmpfiles recreates it at boot).
+          # Done after every step that could run update-locale and replace the link with a plain file.
+          ln -sfn ../locale.conf /etc/default/locale
 
           # restore the real update-grub
           rm -f /usr/sbin/update-grub

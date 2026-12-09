@@ -107,6 +107,11 @@ sudo bash scripts/make-usb.sh --update-payload --device /dev/sdX   # replace onl
 Boot the stick (UEFI, F12), choose **Try Ubuntu**, mount `WSPAYLOAD` and run `install.sh` from there. Details, safety checks, test status and
 what is not verified on real hardware: [docs/INSTALL.md](docs/INSTALL.md#one-stick-method-single-16-gb-stick).
 
+### Migrating your home to a new machine
+
+`workstation-migrate-home` pulls your home from a read-only btrfs snapshot on the old machine over SSH (rsync, dry run by default, nothing deleted, overwritten files backed up).
+Procedure, exclude list and what is not in the home: [docs/MIGRATION.md](docs/MIGRATION.md). Test: `make test-migrate`.
+
 ### Reinstall, keeping your data
 
 `install.sh --reinstall` replaces only the root subvolume (`@`); the LUKS keys, partition table, `@home`, `@flatpak`, `@log` and `@snapshots` stay.
@@ -135,7 +140,7 @@ sudo bash ./install.sh --reinstall /dev/nvme0n1
 - [ ] Boot with both YubiKeys and with the recovery key
 - [ ] Login with PIN and with password; sudo with and without the key; `pkexec true`; lock on unplug
 - [ ] The keyring does not ask for a password (Brave, VS Code)
-- [ ] `gpg --card-status` and `ssh-add -L` (RSA and PIV 9A ecdsa) with both keys
+- [ ] `gpg --card-status` and `ssh-add -L` (a `cardno:` key, the OpenPGP auth key) with both keys
 - [ ] Sound, microphone, Wi-Fi, Bluetooth, suspend/resume
 - [ ] `sudo workstation-snapshot manual` and a `workstation-rollback` test
 - [ ] No `snap`; `swapon --show` shows zram; `systemctl is-active earlyoom` prints `active`

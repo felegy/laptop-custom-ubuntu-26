@@ -7,6 +7,7 @@ gnome-settings-daemon
 gnome-tweaks
 nautilus
 ptyxis
+ghostty
 gnome-keyring
 polkitd
 pkexec
@@ -29,5 +30,3 @@ network-manager
 wpasupplicant
 pipewire-audio
 flatpak
-gnome-software
-gnome-software-plugin-flatpak

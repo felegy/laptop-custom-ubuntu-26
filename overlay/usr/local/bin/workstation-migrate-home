@@ -1,0 +1,339 @@
+#!/bin/bash
+# workstation-migrate-home: pull your home directory from the old machine (same image, same user)
+# out of a read-only btrfs snapshot of /home, with rsync over SSH. Run as the normal user on the NEW machine.
+#
+#   workstation-migrate-home --from HOST:/.snapshots/NAME-home-migrate/USER/          dry run (default)
+#   workstation-migrate-home --from HOST:/.snapshots/NAME-home-migrate/USER/ --run    real copy
+#   workstation-migrate-home --from-dir DIR                                           local source (tests)
+#
+# Self-contained: this file does not need anything else from the repository.
+# See docs/MIGRATION.md for the whole procedure.
+set -euo pipefail
+export LC_ALL=C
+
+die()  { echo "ERROR: $*" >&2; exit 1; }
+warn() { echo "WARNING: $*" >&2; }
+say()  { echo "$*"; }
+
+# Where your Brewfile is: the first existing of ~/.Brewfile (what `brew bundle --global` reads) and ~/Brewfile
+# (often a link into dotfiles). Printed with a literal "~/"; empty if there is none. Looked up when needed,
+# so a Brewfile that arrived with the copy is found.
+brewfile_path() {
+  local f
+  for f in .Brewfile Brewfile; do
+    if [ -e "$HOME/$f" ]; then echo '~'"/$f"; return 0; fi
+  done
+  return 0
+}
+
+usage() {
+  cat <<'EOF'
+Usage:
+  workstation-migrate-home --from HOST:/.snapshots/<stamp>-home-migrate/USER/ [--run]
+  workstation-migrate-home --from-dir DIR [--run]       (local source, mainly for tests)
+
+Without --run nothing is changed: it only reports what would be copied and what would be overwritten.
+Overwritten files are kept in ~/.migrate-backup-<timestamp>. Nothing is ever deleted.
+The source must be a read-only snapshot of /home taken on the old machine:
+  sudo btrfs subvolume snapshot -r /home /.snapshots/$(date +%Y%m%d-%H%M%S)-home-migrate
+EOF
+}
+
+# --- arguments -------------------------------------------------------------------------------------
+FROM=""; FROM_DIR=""; RUN=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --from)     [ $# -ge 2 ] || die "--from needs HOST:/path"; FROM="$2"; shift 2 ;;
+    --from=*)   FROM="${1#--from=}"; shift ;;
+    --from-dir) [ $# -ge 2 ] || die "--from-dir needs a directory"; FROM_DIR="$2"; shift 2 ;;
+    --from-dir=*) FROM_DIR="${1#--from-dir=}"; shift ;;
+    --run)      RUN=1; shift ;;
+    -h|--help)  usage; exit 0 ;;
+    *)          die "unknown option: $1 (see --help)" ;;
+  esac
+done
+if [ -n "$FROM" ] && [ -n "$FROM_DIR" ]; then die "use either --from or --from-dir, not both"; fi
+if [ -z "$FROM" ] && [ -z "$FROM_DIR" ]; then usage >&2; exit 2; fi
+
+# --- who and where ---------------------------------------------------------------------------------
+[ "$(id -u)" -ne 0 ] || die "do not run as root: the copy must be made as your own user (files keep your ownership)"
+ME="$(id -un)"; MY_UID="$(id -u)"; MY_GID="$(id -g)"
+[ -n "${HOME:-}" ] && [ -d "$HOME" ] && [ -w "$HOME" ] || die "\$HOME is not a writable directory"
+
+SSH_E="ssh -o ConnectTimeout=15"   # no BatchMode: the agent, a key passphrase or a password prompt must work
+if [ -n "$FROM" ]; then
+  MODE=remote
+  case "$FROM" in *:/*) ;; *) die "--from must look like HOST:/.snapshots/<stamp>-home-migrate/$ME/" ;; esac
+  HOST="${FROM%%:*}"; SRC="${FROM#*:}"
+  [[ "$HOST" =~ ^[A-Za-z0-9._@-]+$ ]] && [[ "$HOST" != -* ]] || die "invalid host name: $HOST"
+else
+  MODE=local; HOST=""; SRC="$FROM_DIR"
+fi
+SRC="${SRC%/}"
+
+[[ "$SRC" =~ ^/[A-Za-z0-9._+/-]+$ ]] || die "the source path must be absolute and may only contain letters, digits and ._+-/"
+case "$SRC/" in */../*|*/./*|*//*) die "the source path must not contain '.', '..' or empty components" ;; esac
+
+# The live /home must never be the source (files change under the copy; apps hold locks). On the remote side
+# we cannot ask btrfs without root, so the path must be a snapshot created as documented.
+SNAP_HELP="the source must be a read-only snapshot of /home made on the old machine:
+  sudo btrfs subvolume snapshot -r /home /.snapshots/\$(date +%Y%m%d-%H%M%S)-home-migrate
+and the path is /.snapshots/<stamp>-home-migrate/$ME/ (the live /home is refused)"
+if [ "$MODE" = remote ]; then
+  [[ "$SRC" =~ ^/\.snapshots/[A-Za-z0-9._+-]*-home-migrate[A-Za-z0-9._+-]*/([A-Za-z0-9._-]+)$ ]] \
+    || die "not a migration snapshot path: $SRC
+$SNAP_HELP"
+  [ "${BASH_REMATCH[1]}" = "$ME" ] || die "the path must end in your own user name ($ME), not ${BASH_REMATCH[1]}"
+else
+  [ -d "$SRC" ] || die "no such directory: $SRC"
+  real_src="$(realpath -e -- "$SRC")"; real_home="$(realpath -e -- "$HOME")"
+  parent="$(basename "$(dirname "$real_src")")"
+  [[ "$parent" == *-home-migrate* ]] || die "not a migration snapshot path: $SRC
+$SNAP_HELP"
+  [ "$(basename "$real_src")" = "$ME" ] || die "the directory must be named after your user ($ME)"
+  case "$real_src/" in "$real_home"/*) die "the source is inside your own home" ;; esac
+  case "$real_src/" in /home/*) die "the source is below the live /home; $SNAP_HELP" ;; esac
+fi
+
+# --- helpers ---------------------------------------------------------------------------------------
+# Run a shell command line on the source side (ssh for --from, locally for --from-dir). The path was validated above.
+src_sh() { if [ "$MODE" = remote ]; then ssh -o ConnectTimeout=15 "$HOST" "$1"; else bash -c "$1"; fi; }
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+trap 'echo; echo "Interrupted. Nothing was deleted; running the same command again continues (rsync skips what is already copied)." >&2; exit 130' INT TERM
+
+command -v rsync >/dev/null || die "rsync is not installed here (sudo apt install rsync)"
+[ "$MODE" = local ] || command -v ssh >/dev/null || die "ssh is not installed here"
+
+# Exclude list. Everything here is either regenerated, machine specific, or a lock/socket that must not be copied.
+# Deliberately NOT excluded: ~/.local/share/keyrings (browser and app logins depend on it), ~/.ssh, ~/.gnupg.
+write_excludes() {
+  cat > "$1" <<'EOF'
+# caches: rebuilt by the applications
+/.cache/
+/.var/app/*/cache/
+# trash
+/.local/share/Trash/
+# rootless podman: images are pulled again; a partial copy would corrupt the storage database
+/.local/share/containers/
+# user Flatpak installation: this workstation uses the system installation (flatpaks.list, your Brewfile), so the
+# installed apps, runtimes and repository are not copied. NOT excluded: overrides/ (your `flatpak override --user`
+# settings, possibly links into your dotfiles) and db/ (portal permissions); nothing else would restore them.
+# Plain exclude lines are used instead of a `+ overrides/` filter file: one list, one mechanism (--exclude-from).
+# exports/ holds links into app/ (launchers), which would dangle without the apps.
+/.local/share/flatpak/app/
+/.local/share/flatpak/runtime/
+/.local/share/flatpak/repo/
+/.local/share/flatpak/appstream/
+/.local/share/flatpak/exports/
+/.local/share/flatpak/.changed
+# machine specific / session specific
+/.config/monitors.xml
+/.Xauthority
+/.ICEauthority
+# GnuPG sockets and lock files (the key material is copied)
+/.gnupg/S.*
+/.gnupg/*.lock
+/.gnupg/public-keys.d/*.lock
+/.gnupg/.#lk*
+# browser profile locks (Chromium family, Firefox)
+SingletonLock
+SingletonCookie
+SingletonSocket
+.parentlock
+/.mozilla/firefox/*/lock
+/.var/app/*/.mozilla/firefox/*/lock
+EOF
+}
+EXCL="$TMP/excludes"; write_excludes "$EXCL"
+
+RSYNC_COMMON=(-aHAX --no-D "--exclude-from=$EXCL")   # never --delete, never --checksum; --no-D: no sockets, FIFOs, devices
+if [ "$MODE" = remote ]; then RSYNC_COMMON+=(-e "$SSH_E"); RSYNC_SRC="$HOST:$SRC/"; else RSYNC_SRC="$SRC/"; fi
+
+# Running programs that hold data which the copy would replace.
+running_apps() {
+  local n a fp
+  for n in brave chrome chromium firefox slack spotify code teams teams-for-linux keepassxc; do
+    if pgrep -u "$MY_UID" -x "$n" >/dev/null 2>&1; then echo "$n"; fi
+  done
+  if command -v flatpak >/dev/null 2>&1; then
+    fp="$(flatpak ps --columns=application 2>/dev/null | grep -E '^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+$' || true)"
+    while read -r a; do if [ -n "$a" ]; then echo "flatpak:$a"; fi; done <<<"$fp"
+  fi
+}
+
+# --- preflight -------------------------------------------------------------------------------------
+say "Source:      ${HOST:+$HOST:}$SRC/"
+say "Destination: $HOME/   (user $ME, uid $MY_UID, gid $MY_GID)"
+say "Mode:        $([ "$RUN" -eq 1 ] && echo 'REAL COPY (--run)' || echo 'dry run (nothing is changed)')"
+say
+
+if ! out="$(src_sh "test -d $SRC && test -r $SRC && test -x $SRC" 2>&1)"; then
+  die "cannot read the source directory.${out:+ ($out)}
+Is the snapshot there (ls /.snapshots on the old machine), is sshd running there, and is the host name right?"
+fi
+if ! src_sh 'command -v rsync >/dev/null' >/dev/null 2>&1; then die "rsync is not installed on the source machine (sudo apt install rsync there)"; fi
+
+src_ids="$(src_sh "stat -c '%u:%g' -- $SRC" 2>&1)" || die "cannot stat the source directory: $src_ids"
+[[ "$src_ids" =~ ^[0-9]+:[0-9]+$ ]] || die "unexpected answer from stat on the source side: $src_ids"
+[ "$src_ids" = "$MY_UID:$MY_GID" ] \
+  || die "uid:gid mismatch: the source home belongs to $src_ids, this account is $MY_UID:$MY_GID.
+Both machines must use the same user name, UID and GID (the files would end up owned by the wrong user). Nothing was copied."
+say "OK  source home belongs to $src_ids, same as this account"
+
+# Things that block a real copy. In a dry run they are only reported, because a dry run writes nothing.
+blockers=()
+apps="$(running_apps)"
+if [ -n "$apps" ]; then blockers+=("these programs are running and may hold or rewrite data: $(echo "$apps" | tr '\n' ' ')- close them"); fi
+if pgrep -u "$MY_UID" -x gnome-shell >/dev/null 2>&1; then
+  blockers+=("a GNOME session is running: it rewrites settings (dconf) and the keyring when it exits - log out, switch to a text console (Ctrl+Alt+F3), log in there and run this again")
+fi
+for b in "${blockers[@]}"; do
+  if [ "$RUN" -eq 1 ]; then echo "BLOCKED: $b" >&2; else warn "a real run would be refused: $b"; fi
+done
+if [ "$RUN" -eq 1 ] && [ "${#blockers[@]}" -gt 0 ]; then die "not copying anything (see above)"; fi
+if pgrep -u "$MY_UID" -x gpg-agent >/dev/null 2>&1; then
+  say "NOTE gpg-agent is running here; after the copy run: gpgconf --kill gpg-agent (it then re-reads the copied files)"
+fi
+if pgrep -u "$MY_UID" -x gnome-keyring-daemon >/dev/null 2>&1; then
+  say "NOTE gnome-keyring-daemon is running here; log out and in again after the copy so it loads the copied keyring"
+fi
+
+vols="$(src_sh "ls -A $SRC/.local/share/containers/storage/volumes 2>/dev/null | wc -l" 2>/dev/null || echo 0)"
+if [ "${vols:-0}" -gt 0 ] 2>/dev/null; then
+  warn "the source has $vols rootless podman volume(s); ~/.local/share/containers is NOT copied. Export them first (podman volume export) - see docs/MIGRATION.md"
+fi
+uflat="$(src_sh "ls -A $SRC/.local/share/flatpak/app 2>/dev/null | wc -l" 2>/dev/null || echo 0)"
+if [ "${uflat:-0}" -gt 0 ] 2>/dev/null; then
+  warn "the source has $uflat Flatpak app(s) in the USER installation; the apps are not copied (system Flatpaks come from the image and your Brewfile); your user overrides are"
+fi
+
+# --- dry-run scan (also the plan for the real run) --------------------------------------------------
+scan() { # $1 = itemized output file (plus .stats)
+  if ! rsync "${RSYNC_COMMON[@]}" -n -i --stats -- "$RSYNC_SRC" "$HOME/" >"$1" 2>"$1.err"; then
+    cat "$1.err" >&2; die "the rsync dry run failed (see above); nothing was copied"
+  fi
+}
+count() { grep -cE "$1" "$2" || true; }
+num() { sed 's/[^0-9]//g'; }
+
+say "Scanning the source (read-only)..."
+PLAN="$TMP/plan"; scan "$PLAN"
+n_files="$(grep -E '^Number of (regular )?files transferred' "$PLAN" | head -n1 | num)"
+bytes="$(grep -E '^Total transferred file size' "$PLAN" | head -n1 | num)"
+n_new="$(count '^>f\+{9} ' "$PLAN")"
+n_over="$(count '^>f[^ +]{9} ' "$PLAN")"
+n_sens="$({ grep -E '^>f[^ +]{9} (\.ssh|\.gnupg|\.local/share/keyrings)/' "$PLAN" || true; } | wc -l)"
+: "${n_files:=0}" "${bytes:=0}"
+
+say
+say "Plan"
+say "  files to transfer:      $n_files  ($(numfmt --to=iec --suffix=B "$bytes" 2>/dev/null || echo "$bytes bytes"))"
+say "  new files:              $n_new"
+say "  existing, would be overwritten (old copy kept in the backup directory): $n_over"
+if [ "$n_over" -gt 0 ]; then
+  grep -E '^>f[^ +]{9} ' "$PLAN" | cut -c13- | grep -vE '^(\.ssh|\.gnupg|\.local/share/keyrings)/' | head -n 25 | sed 's/^/      /' || true
+  shown="$(grep -E '^>f[^ +]{9} ' "$PLAN" | cut -c13- | grep -cvE '^(\.ssh|\.gnupg|\.local/share/keyrings)/' || true)"
+  [ "$shown" -le 25 ] || say "      ... and $((shown - 25)) more"
+  [ "$n_sens" -eq 0 ] || say "      + $n_sens file(s) under .ssh / .gnupg / keyrings (names not listed)"
+fi
+say "  nothing is deleted on this machine."
+
+avail="$(df -B1 --output=avail "$HOME" | tail -n1 | tr -d ' ')"
+margin=$(( bytes / 10 > 1073741824 ? bytes / 10 : 1073741824 ))   # 10 percent or 1 GiB, whichever is more (backups of overwritten files)
+need=$(( bytes + margin ))
+say "  free space here:        $(numfmt --to=iec --suffix=B "$avail" 2>/dev/null || echo "$avail")  (needed with margin: $(numfmt --to=iec --suffix=B "$need" 2>/dev/null || echo "$need"))"
+[ "$avail" -ge "$need" ] || die "not enough free space in $HOME for the copy plus margin"
+
+if [ "$RUN" -ne 1 ]; then
+  say
+  say "Dry run finished: nothing was changed."
+  say "Close the programs listed above (if any), log out of GNOME, switch to a text console, and run the same command with --run."
+  exit 0
+fi
+
+# --- real copy -------------------------------------------------------------------------------------
+stamp="$(date +%Y%m%d-%H%M%S)"; BACKUP="$HOME/.migrate-backup-$stamp"; n=1
+while ! mkdir -m 700 "$BACKUP" 2>/dev/null; do   # two runs within one second must not share a directory
+  [ "$n" -lt 100 ] || die "cannot create a backup directory in $HOME"
+  n=$((n + 1)); BACKUP="$HOME/.migrate-backup-$stamp-$n"
+done
+say
+say "Copying (this can take a while)..."
+set +e
+rsync "${RSYNC_COMMON[@]}" --info=progress2 --backup "--backup-dir=$BACKUP" -- "$RSYNC_SRC" "$HOME/"
+rc=$?
+set -e
+echo
+case "$rc" in
+  0) ;;
+  24) warn "some source files vanished during the copy (rsync exit 24); the source is a snapshot, so this is unexpected" ;;
+  *) die "rsync failed with exit code $rc. Nothing was deleted. Overwritten files so far are in $BACKUP. Running the same command again continues." ;;
+esac
+
+# --- verification and checklist ----------------------------------------------------------------------
+say "Verifying (second dry run)..."
+VER="$TMP/verify"; scan "$VER"
+diffs="$({ grep -E '^[<>ch.][fLDS][^ ]{9} ' "$VER" || true; } | wc -l)"
+if [ "$diffs" -eq 0 ]; then
+  say "OK  the source and ~ agree (apart from the excluded paths)"
+else
+  warn "$diffs entr(y/ies) still differ from the source. Files that changed on this machine during the copy are normal; otherwise run the dry run again."
+fi
+
+if [ -d "$HOME/.local/share/keyrings" ]; then
+  say "OK  ~/.local/share/keyrings present ($(find "$HOME/.local/share/keyrings" -type f | wc -l) file(s))"
+else
+  warn "$HOME/.local/share/keyrings is missing: browser and app logins will be gone"
+fi
+if [ -d "$HOME/.gnupg" ]; then
+  mode="$(stat -c '%a' "$HOME/.gnupg")"
+  say "OK  ~/.gnupg present (mode $mode)"
+  [ "$mode" = 700 ] || warn "$HOME/.gnupg should have mode 700 (chmod 700 ~/.gnupg)"
+else
+  warn "$HOME/.gnupg is missing"
+fi
+
+if command -v flatpak >/dev/null 2>&1 && [ -d "$HOME/.var/app" ]; then
+  data="$(ls -1 "$HOME/.var/app" | sort)"
+  apps_inst="$(flatpak list --app --columns=application 2>/dev/null | grep -E '^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+$' | sort || true)"
+  nodata="$(comm -23 <(echo "$data") <(echo "$apps_inst") | grep -v '^$' || true)"
+  noapp="$(comm -13 <(echo "$data") <(echo "$apps_inst") | grep -v '^$' || true)"
+  if [ -n "$nodata" ]; then
+    bf="$(brewfile_path)"
+    if [ -n "$bf" ]; then hint="brew bundle --file $bf"; else hint="brew bundle with your Brewfile"; fi
+    say "Flatpak data in ~/.var/app without an installed app (install them: $hint, or flatpak install):"
+    echo "$nodata" | sed 's/^/    /'
+  fi
+  if [ -n "$noapp" ]; then
+    say "Installed Flatpak apps without data in ~/.var/app (normal for apps never started):"
+    echo "$noapp" | sed 's/^/    /'
+  fi
+fi
+
+if [ -z "$(ls -A "$BACKUP")" ]; then
+  rmdir "$BACKUP"
+  say "No existing file was overwritten (no backup directory was kept)."
+else
+  say "Overwritten files were kept in $BACKUP ($(find "$BACKUP" -type f | wc -l) file(s)). It may contain secrets; delete it when you are happy."
+fi
+
+bf="$(brewfile_path)"
+if [ -n "$bf" ]; then
+  brew_line="brew bundle --file $bf"
+else
+  brew_line="no Brewfile found (~/.Brewfile or ~/Brewfile): nothing to restore with brew bundle"
+fi
+cat <<EOF
+
+Checklist
+  1. gpgconf --kill gpg-agent, then: gpg --card-status   and   ssh-add -L
+  2. $brew_line
+     (Homebrew itself is not copied; the image already installed it)
+  3. flatpak list --app                                   (compare with the list above)
+  4. Log out and log in again (dconf, keyring, systemd user units).
+     The copied login keyring is encrypted with the OLD login password: if this machine's password differs,
+     unlock the "Login" keyring in Seahorse with the old password and change it to the new one.
+  5. Do not keep using both machines as "the" live home: pick one source of truth (docs/MIGRATION.md).
+EOF

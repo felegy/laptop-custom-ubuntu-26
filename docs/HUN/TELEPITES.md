@@ -248,9 +248,16 @@ Enter: a telepítő újrapróbálja. Hiba esetén a telepítő leállítja a fol
    PGP_KEY_URL=<a publikus OpenPGP kulcsod URL-je> workstation-gpg-setup
    ```
    A szkript `PGP_KEY_URL` nélkül nem indul el: alapértelmezett kulcs nincs, mindig a sajátod URL-jét add meg.
-   Ez telepíti a Homebrew-t és a `~/.Brewfile` tartalmát, beállítja a gpg-agentet SSH támogatással, és importálja a publikus kulcsot.
+   Ez telepíti a Homebrew-t és a Brewfile tartalmát (`~/.Brewfile`, vagy `~/Brewfile`, ha az van; ha egyik sincs, az image Brewfile-ja másolódik `~/.Brewfile` néven), beállítja a gpg-agentet SSH támogatással, és importálja a publikus kulcsot.
    A végén jelentkezz ki és be.
 5. Ha a másik YubiKey-re váltasz GPG alatt: `yk-switch`.
+
+   Az agent megtartja a systemd socket-aktiválást; a `~/.config/systemd/user/{gpg-agent,dirmngr}.service.d/brew.conf` drop-inok a Homebrew GnuPG-t indítják.
+   Ismert jelenség: a VS Code Dev Containers a sandbox saját 2.4-es `gpg-agent`jét indíthatja el, ha a hoston nem fut agent, és az átveszi a socketeket.
+   Helyreállítás:
+   ```bash
+   pkill -f 'gpg-agent --homedir'; systemctl --user restart gpg-agent.socket gpg-agent-ssh.socket gpg-agent-extra.socket gpg-agent-browser.socket
+   ```
 
 ## 8. Ellenőrzőlista, mielőtt adat kerül a gépre
 
@@ -258,7 +265,7 @@ Enter: a telepítő újrapróbálja. Hiba esetén a telepítő leállítja a fol
 - [ ] login PIN-nel és jelszóval; sudo kulccsal és nélküle; `pkexec true`; zárolás kihúzáskor
 - [ ] egy üres vagy hibás PIN a GDM-ben nem fogyaszt váratlanul FIDO2 próbálkozást ⚠️ (`ykman fido info`)
 - [ ] a keyring nem kér jelszót (Brave, VS Code)
-- [ ] `gpg --card-status`, `ssh-add -L` (RSA és PIV 9A ecdsa), mindkét kulccsal
+- [ ] `gpg --card-status`, `ssh-add -L` (`cardno:` kulcs, az OpenPGP auth kulcs), mindkét kulccsal
 - [ ] hang, mikrofon, Wi-Fi, Bluetooth, suspend/resume
 - [ ] `sudo workstation-snapshot manual` és egy `workstation-rollback` próba
 - [ ] `snap` nincs, `swapon --show` zramot mutat; `systemctl is-active earlyoom` → `active`
@@ -365,6 +372,10 @@ A `pre-reinstall` snapshotot tartsd meg, amíg egy ideig használtad az új rend
 sudo btrfs subvolume delete /.snapshots/<ÉÉÉÉHHNN-ÓÓPPMM>-pre-reinstall && sudo rm -f /.snapshots/<ÉÉÉÉHHNN-ÓÓPPMM>-pre-reinstall.state
 sudo btrfs subvolume list / | grep broken    # az --undo vagy a rollback után maradt @broken-* gyökér; ugyanígy töröld a top szintről
 ```
+
+### 10.5a A home átvitele másik gépre
+
+Az újratelepítés ugyanazon a gépen megtartja az `@home`-ot. Ha az adataidat másik (új) gépre viszed, lásd [MIGRACIO.md](MIGRACIO.md).
 
 ### 10.6 Mi van tesztelve
 

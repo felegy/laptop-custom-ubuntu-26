@@ -100,6 +100,11 @@ sudo bash scripts/make-usb.sh --update-payload --device /dev/sdX   # csak a payl
 Bootold a pendrive-ot (UEFI, F12), válaszd a **Try Ubuntu**-t, csatold a `WSPAYLOAD`-ot, és onnan futtasd az `install.sh`-t. A részletek, a biztonsági
 ellenőrzések, a tesztek állapota és a valódi hardveren nem ellenőrzött részek: [TELEPITES.md](TELEPITES.md#egy-pendrive-os-módszer-egyetlen-16-gb-os-pendrive).
 
+### A home átvitele új gépre
+
+A `workstation-migrate-home` a régi gép csak olvasható btrfs snapshotjából húzza le a home-ot SSH-n át (rsync, alapból próbafutás, semmit sem töröl, a felülírt fájlokról backup készül).
+Menet, kizárási lista és ami nincs a home-ban: [MIGRACIO.md](MIGRACIO.md). Teszt: `make test-migrate`.
+
 ### Újratelepítés az adatok megtartásával
 
 `install.sh --reinstall` csak a gyökeret (`@`) cseréli; a LUKS kulcsok, a partíciós tábla, a `@home`, `@flatpak`, `@log` és `@snapshots` megmarad.
@@ -127,7 +132,7 @@ sudo bash ./install.sh --reinstall /dev/nvme0n1
 - [ ] boot mindkét YubiKey-jel és recovery key-jel
 - [ ] login PIN-nel és jelszóval; sudo kulccsal és nélküle; `pkexec true`; zárolás kihúzáskor
 - [ ] a keyring nem kér jelszót (Brave, VS Code)
-- [ ] `gpg --card-status`, `ssh-add -L` (RSA és PIV 9A ecdsa), mindkét kulccsal
+- [ ] `gpg --card-status`, `ssh-add -L` (`cardno:` kulcs, az OpenPGP auth kulcs), mindkét kulccsal
 - [ ] hang, mikrofon, Wi-Fi, Bluetooth, suspend/resume
 - [ ] `sudo workstation-snapshot manual` és egy `workstation-rollback` próba
 - [ ] `snap` nincs, `swapon --show` zramot mutat; `systemctl is-active earlyoom` → `active`
