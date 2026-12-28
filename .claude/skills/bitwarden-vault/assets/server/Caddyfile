@@ -1,0 +1,8 @@
+{$VAULT_HOST} {
+	tls {
+		dns PROVIDER {$DNS_API_TOKEN}
+	}
+	reverse_proxy vaultwarden:80 {
+		header_up X-Real-IP {remote_host}
+	}
+}

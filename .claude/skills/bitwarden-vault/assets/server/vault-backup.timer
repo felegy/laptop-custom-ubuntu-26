@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly encrypted Vaultwarden backup
+
+[Timer]
+OnCalendar=*-*-* 03:20
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

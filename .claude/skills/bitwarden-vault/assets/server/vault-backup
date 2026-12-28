@@ -1,0 +1,29 @@
+#!/bin/bash
+# Encrypted Vaultwarden backup, pushed to a private git repository.
+# Needs BACKUP_FPR: the full fingerprint of the recipient's public OpenPGP key.
+set -euo pipefail
+umask 077
+: "${BACKUP_FPR:?set BACKUP_FPR}"
+DATA="${VAULT_DATA:-/srv/vaultwarden/data}"
+REPO="${BACKUP_REPO:-/srv/vault-backup}"
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/data"
+
+# test first: sqlite3 would silently create an empty database for a wrong path
+[ -s "$DATA/db.sqlite3" ] || { echo "no database in $DATA" >&2; exit 1; }
+sqlite3 "$DATA/db.sqlite3" ".backup '$tmp/data/db.sqlite3'"
+[ "$(sqlite3 "$tmp/data/db.sqlite3" 'PRAGMA integrity_check;')" = ok ] || { echo "integrity check failed" >&2; exit 1; }
+
+for path in "$DATA"/rsa_key* "$DATA/attachments" "$DATA/sends" "$DATA/config.json"; do
+  if [ -e "$path" ]; then cp -a "$path" "$tmp/data/"; fi
+done
+
+tar -C "$tmp/data" -cf "$tmp/vault.tar" .
+gpg --batch --yes --trust-model always -r "$BACKUP_FPR" -o "$tmp/vault.tar.gpg" -e "$tmp/vault.tar"
+mv "$tmp/vault.tar.gpg" "$REPO/vault.tar.gpg"
+
+git -C "$REPO" add -f vault.tar.gpg
+git -C "$REPO" -c user.name=vault-backup -c user.email=vault-backup@localhost commit -q -m "backup $(date -Is)"
+git -C "$REPO" push -q
