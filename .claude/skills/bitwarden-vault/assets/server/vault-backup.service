@@ -1,0 +1,12 @@
+[Unit]
+Description=Encrypted Vaultwarden backup
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=HOME=/root
+EnvironmentFile=/etc/vault-backup.env
+ExecStart=/usr/local/sbin/vault-backup
+PrivateTmp=yes
+NoNewPrivileges=yes

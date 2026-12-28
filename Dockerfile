@@ -32,5 +32,6 @@ RUN find /etc /usr/local /usr/share/workstation \( -type f -o -type d \) -perm /
 RUN yip -s finalize /etc/yip.d/
 
 # 3) fail the build if the result is not what we expect
-COPY scripts/verify-rootfs.sh /usr/local/lib/workstation/verify-rootfs
+# --chmod: copied after the mode cleanup above, so a group-writable checkout would leave the checker itself 0775
+COPY --chmod=0755 scripts/verify-rootfs.sh /usr/local/lib/workstation/verify-rootfs
 RUN bash /usr/local/lib/workstation/verify-rootfs

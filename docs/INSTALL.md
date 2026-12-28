@@ -278,6 +278,16 @@ run `install.sh` again from the beginning.
 - [ ] No `snap`; `swapon --show` shows zram; `systemctl is-active earlyoom` prints `active`
 - [ ] TTY (Ctrl+Alt+F3): Hungarian layout, password login
 
+### 8.1 Bitwarden (not verified ⚠️)
+
+Setup steps: [README](../README.md#bitwarden-flatpak). None of these has been run on the hardware yet:
+
+- [ ] `pkaction --action-id com.bitwarden.Bitwarden.unlock --verbose` shows `implicit active: auth_self` ⚠️
+- [ ] The app starts and logs in to the self-hosted server, with each YubiKey in turn ⚠️
+- [ ] Optional: system unlock in the app works with touch, and with the password when no key is plugged in ⚠️
+- [ ] Autofill works in Brave and Ungoogled Chromium with the desktop app closed ⚠️
+- [ ] With the VPN off, an already logged-in client still shows entries ⚠️
+
 ## 9. Hardware test log
 
 First run on the target laptop (ThinkPad X1 Carbon Gen 7), 2026-12-05/06. This run deviates from the

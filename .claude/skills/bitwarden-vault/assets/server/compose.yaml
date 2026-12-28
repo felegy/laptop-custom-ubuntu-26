@@ -1,0 +1,37 @@
+services:
+  vaultwarden:
+    image: vaultwarden/server:1.38.0   # keep pinned; read the release notes before updating
+    restart: unless-stopped
+    environment:
+      DOMAIN: "https://${VAULT_HOST:?set VAULT_HOST}"
+      SIGNUPS_ALLOWED: "${SIGNUPS_ALLOWED:-false}"
+      INVITATIONS_ALLOWED: "false"
+      DISABLE_ICON_DOWNLOAD: "true"
+      IP_HEADER: "X-Real-IP"
+    volumes:
+      - ./data:/data
+    networks: [vault]
+
+  caddy:
+    build:
+      context: .
+      dockerfile: Dockerfile.caddy
+    restart: unless-stopped
+    depends_on: [vaultwarden]
+    environment:
+      VAULT_HOST: "${VAULT_HOST:?set VAULT_HOST}"
+      DNS_API_TOKEN: "${DNS_API_TOKEN:?set DNS_API_TOKEN}"
+    ports:
+      - "${VPN_IP:?set VPN_IP}:443:443"   # VPN address only, never 0.0.0.0
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [vault]
+
+networks:
+  vault:
+
+volumes:
+  caddy_data:
+  caddy_config:
