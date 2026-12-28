@@ -31,6 +31,9 @@ check "zram config"          test -f /etc/systemd/zram-generator.conf
 check "zram size = ram"      grep -qE '^zram-size = ram$' /etc/systemd/zram-generator.conf
 check "zram sysctl"          sh -c "grep -qE '^vm.swappiness = 180$' /etc/sysctl.d/99-zram.conf && grep -qE '^vm.page-cluster = 0$' /etc/sysctl.d/99-zram.conf"
 check "flatpak timer"        test -L /etc/systemd/system/timers.target.wants/firstboot-flatpak.timer
+check "bitwarden in flatpak list" grep -qx 'com.bitwarden.desktop' /etc/workstation/flatpaks.list
+check "bitwarden polkit action" grep -q 'com.bitwarden.Bitwarden.unlock' /usr/share/polkit-1/actions/com.bitwarden.Bitwarden.policy
+check "bitwarden policy mode"   sh -c '[ "$(stat -c "%a %U:%G" /usr/share/polkit-1/actions/com.bitwarden.Bitwarden.policy)" = "644 root:root" ]'
 check "flatpak update timer" test -L /etc/systemd/system/timers.target.wants/flatpak-update.timer
 check "flatpak update gate"  grep -qx 'ConditionPathExists=/var/lib/workstation/flatpak.done' /etc/systemd/system/flatpak-update.service
 check "cgroup delegation"    grep -qx 'Delegate=cpu cpuset io memory pids' /etc/systemd/system/user@.service.d/delegate.conf

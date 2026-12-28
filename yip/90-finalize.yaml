@@ -22,6 +22,11 @@ stages:
           chmod 0755 /usr/local/sbin/* /usr/local/bin/workstation-gpg-setup /usr/local/bin/yk-switch
           chmod 0700 /etc/skel/.local/share/keyrings
 
+          # Bitwarden (Flatpak) cannot install its own polkit policy on the host
+          install -D -o root -g root -m 0644 \
+            /usr/share/workstation/polkit/com.bitwarden.Bitwarden.policy \
+            /usr/share/polkit-1/actions/com.bitwarden.Bitwarden.policy
+
           # no account is baked into the image
           if id ubuntu >/dev/null 2>&1; then userdel -r ubuntu; fi
           passwd -l root

@@ -28,6 +28,9 @@ Read `README.md` first. Write code, comments, documentation and commit messages 
 - sudo and polkit: touch, password fallback. TTY: password. Screen locks when a YubiKey is removed.
 - GNOME keyring with empty password (disk is encrypted).
 - Applications: system Flatpak installed on first boot by a retrying timer. CLI tools: Homebrew.
+- Passwords: Bitwarden Flatpak (`com.bitwarden.desktop`) with its polkit policy, against a self-hosted vault; no vendor
+  cloud and nothing about the server in this repository. `gopass` stays for the command line. Browsers get no
+  `--talk-name=org.freedesktop.Flatpak` and no native messaging wrapper.
 - GnuPG and gpg-agent (with SSH support) from brew; `pcscd` and `pinentry-gnome3` from apt.
   OpenPGP auth key and PIV 9A key must both work for SSH. Do not configure git commit signing.
 - zsh from apt, rootless podman, no Docker in the image.

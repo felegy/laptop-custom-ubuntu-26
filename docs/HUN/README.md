@@ -17,6 +17,7 @@ YubiKey 5 a lemezfeloldáshoz, loginhoz, sudóhoz, GPG-hez és SSH-hoz.
 | Kihúzás | képernyőzár |
 | Keyring | üres jelszavú, a LUKS védi |
 | Appok | Flatpak (rendszerszintű), CLI brew-ból |
+| Jelszavak | Bitwarden (Flatpak) az asztalon és a böngészőkben, saját üzemeltetésű vaulttal (nincs gyártói felhő); a parancssorra marad a `gopass` |
 | Konténer | rootless podman |
 | Secure Boot | a célgépen kikapcsolva, a BIOS-beállítás nem módosítható; az aláírt shim/GRUB lánc ettől függetlenül telepítve van |
 | Frissítés | automatikus, csak security; apt előtt btrfs snapshot |
@@ -149,6 +150,42 @@ Az integrált terminál a hoston fusson (`settings.json`):
 ```
 
 A git aláírást a projekt nem állítja be. Flatpak alól a host gpg-je `flatpak-spawn --host gpg` wrapperrel érhető el.
+
+## Bitwarden (Flatpak)
+
+Az image tartalmazza a `com.bitwarden.desktop` Flatpakot és a polkit policyjét (`com.bitwarden.Bitwarden.unlock`;
+ezt egy Flatpak nem tudja a hostra telepíteni). A vault saját üzemeltetésű szerveren van: az image nem állít be
+szervercímet, fiókot vagy böngészőbővítményt.
+
+1. A **saját szerver URL-jét belépés előtt** állítsd be az appban és minden böngészőbővítményben. Különben a kliens a
+   gyártó felhőjéhez csatlakozik.
+2. Brave: a bővítményt a Chrome Web Store-ból telepítsd. Az Ungoogled Chromium nem támogatja beépítetten a store-t:
+   a [chromium-web-store](https://github.com/NeverDecaf/chromium-web-store) segítségével telepítsd. A frissítései
+   félautomatikusak, figyeld a jelvényét.
+3. **Mindkét** YubiKey-t regisztráld FIDO2 kétlépcsős belépésre. A recovery kódot és a mesterjelszót offline is
+   őrizd meg, ne csak a vaultban.
+4. Bővítmény: PIN-es feloldás, a böngésző újraindítása után mesterjelszóval.
+5. A böngészők jelszómentését kapcsold ki.
+
+A bővítmények közvetlenül a szerverrel beszélnek, az asztali app nélkül. A böngészők nem kapnak
+`--talk-name=org.freedesktop.Flatpak` jogot (ezzel bármilyen parancsot futtathatnának a hoston), és native messaging
+wrapper sincs, ezért a bővítmény a PIN-jével vagy a mesterjelszóval old fel, nem a YubiKey-jel az asztali appon át.
+
+**Az appban a rendszerhitelesítéses feloldás (system unlock) opcionális.** A policy önmagában semmit nem kapcsol be: az appban
+kell bekapcsolnod. A projekt PAM-beállításával a polkit **csak érintést kér, PIN-t nem**, így aki a feloldott
+munkamenetedhez fér, bedugott kulccsal megnyithatja a vaultot. Mielőtt bekapcsolod, döntsd el, hogy ez elfogadható-e.
+
+**A változás előtt telepített gépek:** a `firstboot-flatpak` nem fut újra, ezért kézzel telepítsd (a repó egy
+klónjából):
+
+```bash
+sudo flatpak install --system flathub com.bitwarden.desktop
+sudo install -o root -g root -m 0644 \
+  overlay/usr/share/workstation/polkit/com.bitwarden.Bitwarden.policy \
+  /usr/share/polkit-1/actions/com.bitwarden.Bitwarden.policy
+```
+
+Hardveres ellenőrzések: [TELEPITES.md](TELEPITES.md#81-bitwarden-nincs-ellenőrizve-) (még nincs ellenőrizve).
 
 ## Helyreállítás
 

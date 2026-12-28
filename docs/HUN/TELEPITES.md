@@ -271,6 +271,16 @@ Enter: a telepítő újrapróbálja. Hiba esetén a telepítő leállítja a fol
 - [ ] `snap` nincs, `swapon --show` zramot mutat; `systemctl is-active earlyoom` → `active`
 - [ ] TTY (Ctrl+Alt+F3): magyar kiosztás, belépés jelszóval
 
+### 8.1 Bitwarden (nincs ellenőrizve ⚠️)
+
+Beállítás: [README](README.md#bitwarden-flatpak). Ezek közül még egyik sem futott a gépen:
+
+- [ ] `pkaction --action-id com.bitwarden.Bitwarden.unlock --verbose` kimenete: `implicit active: auth_self` ⚠️
+- [ ] az app elindul, és belép a saját szerverre, mindkét YubiKey-jel külön-külön ⚠️
+- [ ] opcionális: az appban a rendszerhitelesítéses feloldás érintéssel működik, kulcs nélkül pedig jelszóval ⚠️
+- [ ] az automatikus kitöltés működik a Brave-ben és az Ungoogled Chromiumban, bezárt asztali appal ⚠️
+- [ ] kikapcsolt VPN mellett a már bejelentkezett kliens is mutatja a bejegyzéseket ⚠️
+
 ## 9. Hardveres teszt napló
 
 Az első futás a célgépen (ThinkPad X1 Carbon Gen 7), 2026-12-05/06. Ez a futás eltér a fenti útmutatótól:

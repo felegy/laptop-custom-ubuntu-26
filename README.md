@@ -23,6 +23,7 @@ Hungarian version: [docs/HUN/README.md](docs/HUN/README.md).
 | Unplug | Screen lock |
 | Keyring | Empty password; LUKS protects the disk |
 | Apps | Flatpak (system-wide), CLI tools from Homebrew |
+| Passwords | Bitwarden (Flatpak) for the desktop and the browsers, against a self-hosted vault (no vendor cloud); `gopass` stays for the command line |
 | Containers | Rootless podman |
 | Secure Boot | Disabled on the target machine and cannot be changed there; the signed shim/GRUB chain is installed anyway |
 | Updates | Automatic, security only; btrfs snapshot before each apt run |
@@ -158,6 +159,42 @@ Run the integrated terminal on the host (`settings.json`):
 
 The project does not configure git commit signing. From Flatpak, the host gpg is available through the
 `flatpak-spawn --host gpg` wrapper.
+
+## Bitwarden (Flatpak)
+
+The image ships the `com.bitwarden.desktop` Flatpak and its polkit policy (`com.bitwarden.Bitwarden.unlock`, which a
+Flatpak cannot install on the host). The vault is on a self-hosted server: no server address, account or extension
+is preset in the image.
+
+1. Set the **self-hosted server URL before you log in**, in the app and in every browser extension. Otherwise the
+   client talks to the vendor cloud.
+2. Brave: install the extension from the Chrome Web Store. Ungoogled Chromium has no built-in store support: install
+   it through [chromium-web-store](https://github.com/NeverDecaf/chromium-web-store). Its updates are semi-automatic,
+   so check its badge.
+3. Register **both** YubiKeys as FIDO2 two-step login. Keep the recovery code and the master password offline too,
+   not only in the vault.
+4. Extension: PIN unlock, with the master password required after a browser restart.
+5. Turn off password saving in the browsers.
+
+The extensions talk to the server by themselves, without the desktop app. The browsers get no
+`--talk-name=org.freedesktop.Flatpak` (it would let them run any host command) and no native messaging wrapper,
+so the extension unlocks with its PIN or the master password, not with the YubiKey through the desktop app.
+
+**System unlock in the app is optional.** The policy alone enables nothing: you turn it on in the app. With this
+project's PAM setup polkit asks for a **touch only, without a PIN**, so anyone at your unlocked session with the key
+plugged in could open the vault. Decide whether that is acceptable before you enable it.
+
+**Machines installed before this change:** `firstboot-flatpak` does not run again, so install by hand (from a
+checkout of this repository):
+
+```bash
+sudo flatpak install --system flathub com.bitwarden.desktop
+sudo install -o root -g root -m 0644 \
+  overlay/usr/share/workstation/polkit/com.bitwarden.Bitwarden.policy \
+  /usr/share/polkit-1/actions/com.bitwarden.Bitwarden.policy
+```
+
+Hardware checks: [docs/INSTALL.md](docs/INSTALL.md#81-bitwarden-not-verified-) (not verified yet).
 
 ## Recovery
 
